@@ -4,3 +4,4 @@ include(CTest)
 include(Catch)
 
 add_subdirectory(lexer)
+add_subdirectory(parser)

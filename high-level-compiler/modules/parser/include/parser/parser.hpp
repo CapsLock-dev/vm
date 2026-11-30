@@ -8,7 +8,6 @@
 
 namespace parser {
 
-
 struct ParserErr {
     std::string message;
 };
@@ -16,7 +15,7 @@ struct ParserErr {
 class Parser {
 public:
     explicit Parser(std::vector<lexer::Token>&& tokens);
-    void parse();
+    std::expected<ast::Program, ParserErr> parse();
 private:
     std::expected<ast::ReturnStmt*, ParserErr> parse_ret_stmt();
     std::expected<ast::FuncDecl*, ParserErr> parse_func_decl();

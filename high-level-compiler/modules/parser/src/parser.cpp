@@ -1,5 +1,6 @@
 #include "parser/parser.hpp"
 #include "core/logger.hpp"
+#include <map>
 
 namespace parser {
 
@@ -19,8 +20,8 @@ Parser::Parser(std::vector<lexer::Token>&& tokens)
     , m_arena{256}
 {}
 
-void Parser::parse() {
-    ast::Program prog{ {} };  
+std::expected<ast::Program, ParserErr> Parser::parse() {
+    ast::Program prog{};  
     while (peek().has_value()) {
         TokenType type = peek().value().type; 
         switch (type) {
@@ -29,7 +30,7 @@ void Parser::parse() {
                 auto source = peek().value().source;
                 if (!fn) {
                     LOG_ERROR("Failed to parse function {}. At: {}:{}", fn.error().message, source.line, source.column);
-                    return;
+                    return std::unexpected(fn.error());
                 }
                 prog.decls.push_back(*fn);
                 break;
@@ -39,7 +40,7 @@ void Parser::parse() {
                 auto source = peek().value().source;
                 if (!int_decl) {
                     LOG_ERROR("Failed to parse int decl {}. At: {}:{}", int_decl.error().message, source.line, source.column);
-                    return;
+                    return std::unexpected(int_decl.error());
                 }
                 prog.decls.push_back(*int_decl);
                 break;
@@ -50,11 +51,12 @@ void Parser::parse() {
                 break;
         }
     }
+    return prog;
 }
 
 std::expected<ast::FuncDecl*, ParserErr> Parser::parse_func_decl() {
-    ast::FuncDecl* f = m_arena.alloc<ast::FuncDecl>();
     auto curr = consume();
+    ast::FuncDecl* f = new ast::FuncDecl();
 
     if (!curr.has_value()) return err_no_token();
     switch (curr->type) {
@@ -65,7 +67,7 @@ std::expected<ast::FuncDecl*, ParserErr> Parser::parse_func_decl() {
             f->return_type = ast::Types::VOID;
             break;
         default:
-            return nullptr;
+            return err_unexpected_token(curr->value);
     }
     curr = consume();
 
@@ -73,14 +75,41 @@ std::expected<ast::FuncDecl*, ParserErr> Parser::parse_func_decl() {
     if (curr->type != TokenType::IDENTIFIER) return err_unexpected_token(curr->value);
 
     f->name = curr->value;
-
     curr = consume();
+
     if (!curr.has_value()) return err_no_token();
     if (curr->type != TokenType::LPAREN) return err_unexpected_token(curr->value);
+    curr = consume();
 
     //TODO: parse arguments
+    bool parsing_args = true;
+    while (parsing_args) {
+        //skip commas
+        if (!curr) return err_no_token();
+        if (curr->type == TokenType::COMMA) {
+            curr = consume();
+            continue;
+        }
+        //determine type
+        ast::Types arg_type; 
+        switch (curr->type) {
+            case TokenType::KEYWORD_INT:
+                arg_type = ast::Types::INT; 
+                curr = consume();  
+                break;
+            default:
+                parsing_args = false;
+                break;
+        }
+        //get identifier 
+        if (!curr) return err_no_token();
+        if (curr->type == TokenType::IDENTIFIER) {
+            f->args.emplace_back(curr->value, arg_type);
+        } else {
+            return err_unexpected_token(curr->value);
+        }
+    }
 
-    curr = consume();
     if (!curr.has_value()) return err_no_token();
     if (curr->type != TokenType::RPAREN) return err_unexpected_token(curr->value);
 
@@ -93,7 +122,7 @@ std::expected<ast::FuncDecl*, ParserErr> Parser::parse_func_decl() {
 }
 
 std::expected<ast::Block*, ParserErr> Parser::parse_block() {
-    ast::Block* block = m_arena.alloc<ast::Block>();
+    ast::Block* block = new ast::Block();
 
     auto curr = consume(); 
     if (!curr.has_value()) return err_no_token();
@@ -108,7 +137,7 @@ std::expected<ast::Block*, ParserErr> Parser::parse_block() {
         case TokenType::KEYWORD_RETURN: {
             auto int_decl = parse_ret_stmt();
             if (int_decl == nullptr) return std::unexpected(int_decl.error());
-            break;                                  
+            break;
         }
         default:
             return err_unexpected_token(curr->value);
@@ -146,6 +175,16 @@ std::expected<ast::ReturnStmt*, ParserErr> Parser::parse_ret_stmt() {
 
 std::expected<ast::BinExpr*, ParserErr> Parser::parse_expression() {
 
+}
+
+std::optional<lexer::Token> Parser::consume(unsigned int amount) noexcept {
+    if (m_curr+amount > m_tokens.size()) return std::nullopt;
+    return m_tokens[m_curr++];
+}
+
+std::optional<lexer::Token> Parser::peek(unsigned int offset) const noexcept {
+    if (m_curr+offset >= m_tokens.size()) return std::nullopt;
+    return m_tokens[m_curr+offset];
 }
 
 } //namespace parser

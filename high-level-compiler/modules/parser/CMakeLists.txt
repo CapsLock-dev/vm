@@ -15,7 +15,9 @@ target_sources(parser
 )
 
 target_link_libraries(parser PRIVATE 
-   core lexer
+    core  
+    PUBLIC
+    lexer
 )
 
 target_compile_features(parser PUBLIC cxx_std_23)
