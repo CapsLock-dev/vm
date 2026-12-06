@@ -11,4 +11,4 @@ target_link_libraries(parser_test
         parser Catch2::Catch2WithMain
 )
 
-catch_discover_tests(parser_test)
+catch_discover_tests(parser_test ADD_TAGS_AS_LABELS)

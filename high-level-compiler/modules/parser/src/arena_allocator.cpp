@@ -9,10 +9,13 @@ ArenaAllocator::ArenaAllocator(size_t arena_size)
 }
 
 ArenaAllocator::~ArenaAllocator() {
-    for (auto dest : m_destructors) {
-        dest.func(dest.obj);
+    for (auto it=m_destructors.rbegin(); it!=m_destructors.rend(); it++) {
+        it->func(it->obj);
     }
-    free(m_buffer);
+    std::free(m_buffer);
+    for (auto& b : m_buffer_history) {
+        std::free(b);
+    }
 }
 
 } // namespace parser
