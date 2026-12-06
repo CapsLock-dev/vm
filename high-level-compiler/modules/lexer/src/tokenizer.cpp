@@ -56,6 +56,7 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize() noexcept {
             return std::unexpected(TokenizerEC::UNDEFINED_TOKEN);
         }
     } 
+    tokens.emplace_back(Token{.type=TokenType::EndOfFile, .value="EOF", .source=get_source()});
     
     return tokens;
 }

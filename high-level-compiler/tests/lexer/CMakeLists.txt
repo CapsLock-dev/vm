@@ -10,4 +10,4 @@ target_link_libraries(lexer_test
         lexer Catch2::Catch2WithMain
 )
 
-catch_discover_tests(lexer_test)
+catch_discover_tests(lexer_test ADD_TAGS_AS_LABELS)

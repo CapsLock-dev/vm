@@ -31,6 +31,7 @@ TEST_CASE("Tokenizer basic example", "[lexer]") {
         {.type=TokenType::INT_LITERAL, .value="0", .source={}},
         {.type=TokenType::SEMICOLON, .value=";", .source={}},
         {.type=TokenType::RBRACE, .value="}", .source={}},
+        {.type=TokenType::EndOfFile, .value="EOF", .source={}},
     };
     REQUIRE(res->size() == want.size());
     for (size_t i=0; i<res->size(); ++i) {
@@ -53,6 +54,7 @@ TEST_CASE("Tokenizer valid identifier", "[lexer]") {
         {.type=TokenType::KEYWORD_INT, .value="int", .source={}},
         {.type=TokenType::IDENTIFIER, .value="abc_13", .source={}},
         {.type=TokenType::SEMICOLON, .value=";", .source={}},
+        {.type=TokenType::EndOfFile, .value="EOF", .source={}},
     };
     REQUIRE(res->size() == want.size());
     for (size_t i=0; i<res->size(); ++i) {
