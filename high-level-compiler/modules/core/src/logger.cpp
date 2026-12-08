@@ -75,7 +75,7 @@ Logger& Logger::get_instance() {
     return instance;
 }
 
-Logger::LogDecorators Logger::get_decorator(LogLevel lvl) {
+LogDecorators Logger::get_decorator(LogLevel lvl) {
     switch (lvl) {
         case (LogLevel::TRACE):
             return {.color = "\033[90m", .tag = "TRACE"};

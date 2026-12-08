@@ -1,5 +1,4 @@
-#ifndef CL_CORE_LOGGER_HPP
-#define CL_CORE_LOGGER_HPP
+#pragma once
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -24,6 +23,48 @@ struct LogConfig {
     bool colored_output;
 };
 
+struct LogDecorators {
+    std::string color;
+    std::string tag;
+};
+
+class ILogger {
+protected:
+    virtual bool log_level(LogLevel level) = 0;
+    virtual void log_impl(LogLevel level, std::string msg) = 0;
+public:
+    virtual ~ILogger() = default;
+    template <class... Args> 
+    void log(LogLevel level, std::format_string<Args...> f, Args&&... a) {
+        if (!log_level(level)) return;
+        log_impl(level, std::format(f, a...));
+    }
+    template <class... Args> 
+    void trace(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::TRACE, f, std::forward<Args>(a)...); 
+    }
+    template <class... Args> 
+    void debug(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::DEBUG, f, std::forward<Args>(a)...); 
+    }
+    template <class... Args> 
+    void info(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::INFO, f, std::forward<Args>(a)...); 
+    }
+    template <class... Args> 
+    void error(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::ERROR, f, std::forward<Args>(a)...); 
+    }
+    template <class... Args> 
+    void critical(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::CRITICAL, f, std::forward<Args>(a)...); 
+    }
+    template <class... Args> 
+    void warning(std::format_string<Args...> f, Args&&... a) { 
+        log(LogLevel::WARNING, f, std::forward<Args>(a)...); 
+    }
+};
+
 class Logger {
 public:
     static Logger& get_instance();
@@ -40,10 +81,6 @@ public:
     LogLevel get_min_lvl() const {return m_config.min_level;}
 
 private:
-    struct LogDecorators {
-        std::string color;
-        std::string tag;
-    };
     struct LogEntry {
         std::string msg;
         LogLevel level;
@@ -81,5 +118,3 @@ private:
 #define LOG_WARNING(...) _CL_LOG_LEVEL_TEST(core::logger::LogLevel::WARNING, __VA_ARGS__)
 #define LOG_ERROR(...) _CL_LOG_LEVEL_TEST(core::logger::LogLevel::ERROR, __VA_ARGS__)
 #define LOG_CRITICAL(...) _CL_LOG_LEVEL_TEST(core::logger::LogLevel::CRITICAL, __VA_ARGS__)
-
-#endif
