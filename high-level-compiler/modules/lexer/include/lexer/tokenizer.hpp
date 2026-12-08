@@ -2,9 +2,10 @@
 #include <string>
 #include <expected>
 #include <vector>
-#include "lexer/tokens.hpp"
 #include <optional>
 #include <unordered_map>
+#include "core/logger.hpp"
+#include "lexer/tokens.hpp"
 
 namespace lexer {
 
@@ -15,10 +16,11 @@ enum class TokenizerEC {
 
 class Tokenizer {
 public:
-    explicit Tokenizer(std::string text);
-    std::expected<std::vector<Token>, TokenizerEC> tokenize() noexcept;
+    Tokenizer();
+    Tokenizer(std::shared_ptr<core::logger::ILogger> logger);
+    std::expected<std::vector<Token>, TokenizerEC> tokenize(std::string text) noexcept;
 private:
-    std::optional<char> next(unsigned int shift=1) noexcept;
+    void next(unsigned int shift=1) noexcept;
     std::optional<char> peek(unsigned int offset=0) const noexcept;
     std::optional<Token> parse_token_char() noexcept;
 
@@ -32,6 +34,7 @@ private:
     uint64_t m_col=1;
 
     std::string m_text;
+    std::shared_ptr<core::logger::ILogger> m_logger;
 
     inline static const std::unordered_map<std::string_view, TokenType> m_token_chars = {
         {";", TokenType::SEMICOLON},
@@ -39,12 +42,16 @@ private:
         {"+", TokenType::OPERATOR_ADD},
         {"-", TokenType::OPERATOR_SUB},
         {"*", TokenType::OPERATOR_MUL},
+        {"/", TokenType::OPERATOR_DIV},
         {"=", TokenType::OPERATOR_ASSIGN},
+        {"!", TokenType::OPERATOR_NOT},
 
         {"+=", TokenType::OPERATOR_ADD_ASSIGN},
         {"-=", TokenType::OPERATOR_SUB_ASSIGN},
+        {"/=", TokenType::OPERATOR_DIV_ASSIGN},
         {"*=", TokenType::OPERATOR_MUL_ASSIGN},
         {"==", TokenType::OPERATOR_EQUAL},
+        {"!=", TokenType::OPERATOR_NOT_EQUAL},
 
         {"(", TokenType::LPAREN},
         {")", TokenType::RPAREN},
@@ -55,6 +62,10 @@ private:
 
     inline static const std::unordered_map<std::string_view, TokenType> m_keywords = {
         {"int", TokenType::KEYWORD_INT},
+        {"float", TokenType::KEYWORD_FLOAT},
+        {"bool", TokenType::KEYWORD_BOOL},
+        {"true", TokenType::KEYWORD_TRUE},
+        {"false", TokenType::KEYWORD_FALSE},
         {"void", TokenType::KEYWORD_VOID},
         {"return", TokenType::KEYWORD_RETURN},
         {"fn", TokenType::KEYWORD_FN},

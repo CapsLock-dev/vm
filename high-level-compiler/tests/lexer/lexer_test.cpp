@@ -6,9 +6,9 @@ TEST_CASE("Tokenizer basic example", "[lexer]") {
     using namespace lexer;
     std::expected<std::vector<Token>, TokenizerEC> res;
     {
-        std::string text = "fn int main(int arg_1, int arg_2, int arg_3) {\nreturn 0;\n}";
-        Tokenizer tokenizer{text};
-        res = tokenizer.tokenize();
+        std::string text = "fn int main(   int arg_1    ,   int     arg_2    ,  int   arg_3   ) {\n   return 0   ;\n}";
+        Tokenizer tokenizer{};
+        res = tokenizer.tokenize(text);
         REQUIRE(res.has_value());
         REQUIRE(!res->empty());
     }
@@ -45,8 +45,8 @@ TEST_CASE("Tokenizer valid identifier", "[lexer]") {
     std::expected<std::vector<Token>, TokenizerEC> res;
     {
         std::string text = "int abc_13;";
-        Tokenizer tokenizer{text};
-        res = tokenizer.tokenize();
+        Tokenizer tokenizer{};
+        res = tokenizer.tokenize(text);
         REQUIRE(res.has_value());
         REQUIRE(!res->empty());
     }
@@ -58,6 +58,47 @@ TEST_CASE("Tokenizer valid identifier", "[lexer]") {
     };
     REQUIRE(res->size() == want.size());
     for (size_t i=0; i<res->size(); ++i) {
+        REQUIRE((*res)[i].type == want[i].type);
+        REQUIRE((*res)[i].value == want[i].value);
+    }
+}
+
+TEST_CASE("Tokenizer all operators", "[lexer]") {
+    using namespace lexer;
+    std::string text = "+= -= /= *= - = * + != == !a !1 -a -1";
+    Tokenizer tokenizer{};
+    auto res = tokenizer.tokenize(std::move(text));
+    REQUIRE(res.has_value());
+    REQUIRE(!res->empty());
+    std::vector<Token> want = {
+        {.type=TokenType::OPERATOR_ADD_ASSIGN, .value="+=", .source={}},
+        {.type=TokenType::OPERATOR_SUB_ASSIGN, .value="-=", .source={}},
+        {.type=TokenType::OPERATOR_DIV_ASSIGN, .value="/=", .source={}},
+        {.type=TokenType::OPERATOR_MUL_ASSIGN, .value="*=", .source={}},
+        {.type=TokenType::OPERATOR_SUB, .value="-", .source={}},
+        {.type=TokenType::OPERATOR_ASSIGN, .value="=", .source={}},
+        {.type=TokenType::OPERATOR_MUL, .value="*", .source={}},
+        {.type=TokenType::OPERATOR_ADD, .value="+", .source={}},
+        {.type=TokenType::OPERATOR_NOT_EQUAL, .value="!=", .source={}},
+        {.type=TokenType::OPERATOR_EQUAL, .value="==", .source={}},
+
+        {.type=TokenType::OPERATOR_NOT, .value="!", .source={}},
+        {.type=TokenType::IDENTIFIER, .value="a", .source={}},
+
+        {.type=TokenType::OPERATOR_NOT, .value="!", .source={}},
+        {.type=TokenType::INT_LITERAL, .value="1", .source={}},
+
+        {.type=TokenType::OPERATOR_NEG, .value="-", .source={}},
+        {.type=TokenType::IDENTIFIER, .value="a", .source={}},
+
+        {.type=TokenType::OPERATOR_NEG, .value="-", .source={}},
+        {.type=TokenType::INT_LITERAL, .value="1", .source={}},
+
+        {.type=TokenType::EndOfFile, .value="EOF", .source={}},
+    };
+    REQUIRE(res->size() == want.size());
+    for (size_t i=0; i<res->size(); ++i) {
+        INFO((*res)[i].value);
         REQUIRE((*res)[i].type == want[i].type);
         REQUIRE((*res)[i].value == want[i].value);
     }

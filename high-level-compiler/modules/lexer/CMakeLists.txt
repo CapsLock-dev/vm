@@ -11,7 +11,7 @@ target_sources(lexer
 			include/lexer/tokenizer.hpp
 )
 
-target_link_libraries(lexer PRIVATE 
+target_link_libraries(lexer PUBLIC 
    core
 )
 

@@ -1,16 +1,14 @@
-#include "core/logger.hpp"
 #include "lexer/tokenizer.hpp"
+#include "core/sync_logger.hpp"
 #include <fstream>
 #include <utility>
+#include <print>
 
 int main(int argc, char** argv) {
-    (void)argc;
-    core::logger::LogConfig cfg = {
-        .min_level = core::logger::LogLevel::TRACE,
-        .queue_size = 100,
-        .colored_output = true,
-    };
-    core::logger::Logger::get_instance().init(cfg);
+    if (argc != 2) {
+        std::println("Usage {} [file path]", argv[0]);
+        return 0;
+    }
     std::string contents{};
     {
         std::fstream input(argv[1]);
@@ -23,10 +21,16 @@ int main(int argc, char** argv) {
         contents = contents_stream.str();
         input.close();
     }
+    using namespace core::logger;
+    std::shared_ptr<ILogger> logger = std::make_shared<LoggerSync>(LogLevel::DEBUG, std::cout);
 
-    auto tokenizer = lexer::Tokenizer(std::move(contents));
-    auto res = tokenizer.tokenize();
+    auto tokenizer = lexer::Tokenizer(logger);
+    auto res = tokenizer.tokenize(std::move(contents));
 
-    core::logger::Logger::get_instance().shutdown();
+    if (!res) {
+        LOG_ERROR("Lexer failed");
+        return 1;
+    }
+
     return 0;
 }
