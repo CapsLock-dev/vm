@@ -1,190 +1,308 @@
 #include "parser/parser.hpp"
 #include "core/logger.hpp"
-#include <map>
+#include "core/null_logger.hpp"
 
 namespace parser {
+
+// bp - short for binding power
+// k - notation for constants
+namespace bp { 
+    const constexpr int kAssign = 2; // =, +=, -=, /=, *=
+    const constexpr int kEquality = 5; // ==, !=
+    const constexpr int kAdditive = 10; // +, - (binary)
+    const constexpr int kMultiplicative = 20; // *, /
+    const constexpr int kPrefix = 30; // -a, !a (unary)
+}
 
 using TokenType = lexer::TokenType;
 using Token = lexer::Token;
 
-static std::unexpected<ParserErr> err_unexpected_token(const std::string& val) {
-    return std::unexpected<ParserErr>({"Unexpected token "+val}) ;
+ast::Location to_loc(const lexer::SourceLocation& source) {
+    return {
+        static_cast<size_t>(source.line),
+        static_cast<size_t>(source.column)
+    };
 }
 
-static std::unexpected<ParserErr> err_no_token() {
-    return std::unexpected<ParserErr>({"No token"}) ;
-}
-
-Parser::Parser(std::vector<lexer::Token>&& tokens)
-    : m_tokens{std::move(tokens)} 
-    , m_arena{256}
+Parser::Parser(size_t arena_size)
+: m_arena{arena_size} 
+, m_logger{std::make_shared<core::logger::NullLogger>()}
 {}
 
-std::expected<ast::Program, ParserErr> Parser::parse() {
-    ast::Program prog{};  
-    while (peek().has_value()) {
-        TokenType type = peek().value().type; 
-        switch (type) {
-            case TokenType::KEYWORD_FN: {
-                auto fn = parse_func_decl();
-                auto source = peek().value().source;
-                if (!fn) {
-                    LOG_ERROR("Failed to parse function {}. At: {}:{}", fn.error().message, source.line, source.column);
-                    return std::unexpected(fn.error());
-                }
-                prog.decls.push_back(*fn);
-                break;
-            }
-            case TokenType::KEYWORD_INT: {
-                auto int_decl = parse_int_decl();
-                auto source = peek().value().source;
-                if (!int_decl) {
-                    LOG_ERROR("Failed to parse int decl {}. At: {}:{}", int_decl.error().message, source.line, source.column);
-                    return std::unexpected(int_decl.error());
-                }
-                prog.decls.push_back(*int_decl);
-                break;
-            }
-            default:
-                auto source = peek().value().source;
-                LOG_ERROR("Unexpected token at: {}:{}", source.line, source.column);
-                break;
+Parser::Parser(size_t arena_size, std::shared_ptr<core::logger::ILogger> logger)
+: m_arena{arena_size} 
+, m_logger{logger}
+{}
+
+std::expected<ast::Program, std::vector<ParserErr>> Parser::parse(std::vector<lexer::Token>&& tokens) {
+    m_curr = 0;
+    m_tokens = tokens;
+    m_errors.clear();
+    
+    ast::Program prog = {};
+
+    while(peek(0).type != TokenType::EndOfFile) {
+        ast::Decl* decl = parse_decl();
+        if (decl == nullptr) {
+            synchronize();
+        } else {
+            prog.decls.push_back(decl);
         }
+    }
+    if (!m_errors.empty()) {
+        return std::unexpected(m_errors);
     }
     return prog;
 }
 
-std::expected<ast::FuncDecl*, ParserErr> Parser::parse_func_decl() {
-    auto curr = consume();
-    ast::FuncDecl* f = new ast::FuncDecl();
-
-    if (!curr.has_value()) return err_no_token();
-    switch (curr->type) {
-        case TokenType::KEYWORD_INT:
-            f->return_type = ast::Types::INT;
-            break;
-        case TokenType::KEYWORD_VOID:
-            f->return_type = ast::Types::VOID;
-            break;
-        default:
-            return err_unexpected_token(curr->value);
-    }
-    curr = consume();
-
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::IDENTIFIER) return err_unexpected_token(curr->value);
-
-    f->name = curr->value;
-    curr = consume();
-
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::LPAREN) return err_unexpected_token(curr->value);
-    curr = consume();
-
-    //TODO: parse arguments
-    bool parsing_args = true;
-    while (parsing_args) {
-        //skip commas
-        if (!curr) return err_no_token();
-        if (curr->type == TokenType::COMMA) {
-            curr = consume();
-            continue;
-        }
-        //determine type
-        ast::Types arg_type; 
-        switch (curr->type) {
-            case TokenType::KEYWORD_INT:
-                arg_type = ast::Types::INT; 
-                curr = consume();  
-                break;
+ast::Decl* Parser::parse_decl() {
+    Token t = peek();
+    while (t.type != TokenType::EndOfFile) {
+        switch (t.type) {
+            case TokenType::KEYWORD_FN: {
+                return parse_func_decl();
+            }
+            case TokenType::KEYWORD_INT: {
+                return parse_global_var_decl();
+            }
             default:
-                parsing_args = false;
-                break;
-        }
-        //get identifier 
-        if (!curr) return err_no_token();
-        if (curr->type == TokenType::IDENTIFIER) {
-            f->args.emplace_back(curr->value, arg_type);
-        } else {
-            return err_unexpected_token(curr->value);
-        }
+                add_error(err_unexpected_token("Func/var declaration", t));
+                return nullptr;
+        } 
     }
-
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::RPAREN) return err_unexpected_token(curr->value);
-
-    auto block = parse_block();
-    if (!block) return std::unexpected(block.error());
- 
-    LOG_DEBUG("Parsed function {} {}", static_cast<int>(f->return_type), f->name);
-
-    return f;
+    return nullptr;
 }
 
-std::expected<ast::Block*, ParserErr> Parser::parse_block() {
-    ast::Block* block = new ast::Block();
+ast::FuncDecl* Parser::parse_func_decl() {
+    return nullptr;
+}
 
-    auto curr = consume(); 
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::LBRACE) return err_unexpected_token(curr->value);
-
-    switch (curr->type) {
-        case TokenType::KEYWORD_INT: {
-            auto int_decl = parse_int_decl();
-            if (int_decl == nullptr) return std::unexpected(int_decl.error());
-            break;                                  
-        }
-        case TokenType::KEYWORD_RETURN: {
-            auto int_decl = parse_ret_stmt();
-            if (int_decl == nullptr) return std::unexpected(int_decl.error());
+ast::GlobalVarDecl* Parser::parse_global_var_decl() { 
+    Token t = consume();
+    auto* var = m_arena.create<ast::GlobalVarDecl>(to_loc(t.source));
+    switch (t.type) {
+        case TokenType::KEYWORD_INT:
+            var->type = ast::Types::INT;
             break;
-        }
         default:
-            return err_unexpected_token(curr->value);
+            add_error(err_unexpected_token("Variable type", t));
+            return nullptr;
     }
-
-    LOG_DEBUG("Parsed block");
-
-    return block;
-}
-
-std::expected<ast::IntDecl*, ParserErr> Parser::parse_int_decl() {
-    ast::IntDecl* int_decl = m_arena.alloc<ast::IntDecl>();
-
-    auto curr = consume();
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::IDENTIFIER) return err_unexpected_token(curr->value);
-    int_decl->name = curr->value;
-
-    curr = consume();
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type == TokenType::IDENTIFIER || curr->type == TokenType::INT_LITERAL) {
+    t = consume();
+    if (t.type != TokenType::IDENTIFIER) {
+        add_error(err_unexpected_token("Variable name", t));
+        return nullptr;
     }
-
-    curr = consume();
-    if (!curr.has_value()) return err_no_token();
-    if (curr->type != TokenType::SEMICOLON) return err_unexpected_token(curr->value);
-
-    LOG_DEBUG("Parsed int decl {}", int_decl->name);
-    return int_decl;
+    var->name = t.value;
+    t = consume();
+    if (t.type == TokenType::SEMICOLON) {
+        var->val = nullptr;
+    } else if (t.type == TokenType::OPERATOR_ASSIGN) {
+        var->val = parse_expression(0);
+        if (!var->val) return nullptr;
+        if (peek().type != TokenType::SEMICOLON) {
+            add_error(err_unexpected_token(";", peek()));
+            return nullptr;
+        }
+        consume();
+    } else {
+        var = nullptr;
+    }
+    m_logger->info("Parsed variable {}", var->name);
+    return var;
 }
 
-std::expected<ast::ReturnStmt*, ParserErr> Parser::parse_ret_stmt() {
+// pratt parsing
+ast::Expr* Parser::parse_expression(int min_bp) {
+    ast::Expr* lhs = parse_prefix(); 
+    if (!lhs) {
+        return nullptr; 
+    }
+    while(true) {
+        Token curr = peek();
+        auto bp = infix_binding_power(curr.type);
+        if (!bp || bp->left < min_bp) break;
+        consume();
+        ast::Expr* rhs = parse_expression(bp->right);
+        if (!rhs) return nullptr;
+        auto loc = to_loc(curr.source);
+        switch (curr.type) {
+            case TokenType::OPERATOR_ADD:
+                m_logger->info("Parsed addition");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::ADD, lhs, rhs);
+                break;
 
+            case TokenType::OPERATOR_SUB:
+                m_logger->info("Parsed substraction");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::SUB, lhs, rhs);
+                break;
+
+            case TokenType::OPERATOR_MUL:
+                m_logger->info("Parsed multiplication");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::MUL, lhs, rhs);
+                break;
+
+            case TokenType::OPERATOR_DIV:
+                m_logger->info("Parsed division");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::DIV, lhs, rhs);
+                break;
+
+            case TokenType::OPERATOR_EQUAL:
+                m_logger->info("Parsed equal");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::EQUAL, lhs, rhs);
+                break;
+            case TokenType::OPERATOR_NOT_EQUAL:
+                m_logger->info("Parsed not equal");
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::NOT_EQUAL, lhs, rhs);
+                break;
+
+            case TokenType::OPERATOR_ASSIGN:
+            case TokenType::OPERATOR_ADD_ASSIGN:
+            case TokenType::OPERATOR_SUB_ASSIGN:
+            case TokenType::OPERATOR_MUL_ASSIGN:
+            case TokenType::OPERATOR_DIV_ASSIGN: {
+                auto* var = dynamic_cast<ast::VarRef*>(lhs);
+                if (!var) {
+                    add_error(err_unexpected_token("Variable", peek()));
+                    return nullptr;
+                }
+                ast::AssignOp assign_op;
+                switch (curr.type) {
+                    case TokenType::OPERATOR_ASSIGN:
+                        assign_op = ast::AssignOp::ASSIGN;
+                        break;
+                    case TokenType::OPERATOR_ADD_ASSIGN:
+                        assign_op = ast::AssignOp::ADD_ASSIGN;
+                        break;
+                    case TokenType::OPERATOR_SUB_ASSIGN:
+                        assign_op = ast::AssignOp::SUB_ASSIGN;
+                        break;
+                    case TokenType::OPERATOR_MUL_ASSIGN:
+                        assign_op = ast::AssignOp::MUL_ASSIGN;
+                        break;
+                    default:
+                        assign_op = ast::AssignOp::DIV_ASSIGN;
+                        break;
+                }
+                lhs = m_arena.create<ast::AssignExpr>(loc, assign_op, var->name, rhs);
+                m_logger->info("Parsed assign");
+                break;
+            }
+            default:
+                return nullptr;
+        }
+    }
+    return lhs;
 }
 
-std::expected<ast::BinExpr*, ParserErr> Parser::parse_expression() {
+ast::Expr* Parser::parse_prefix() {
+    Token t = consume();
+    switch (t.type) {
+        case TokenType::INT_LITERAL: {
+            std::int64_t v = std::stoll(t.value);
+            m_logger->info("Parsed int literal {}", t.value);
+            return m_arena.create<ast::IntLit>(to_loc(t.source), v);
+        }
+        case TokenType::IDENTIFIER: {
+            auto loc = to_loc(t.source);
+            std::string name = t.value;
 
+            // Identifier is function 
+            if (peek().type == TokenType::LPAREN) {
+                std::vector<ast::Expr*> args;
+                consume(); 
+                if (peek().type != TokenType::RPAREN) {
+                    while (true) {
+                        auto* arg = parse_expression(0);
+                        if (!arg) return nullptr;
+                        args.push_back(arg);
+                        if (peek().type != TokenType::COMMA) break;
+                        consume();
+                    }
+                }
+                if (peek().type != TokenType::RPAREN) {
+                    add_error(err_unexpected_token(")", peek()));
+                    return nullptr;
+                }
+                consume();
+                m_logger->info("Parsed function call {}", name);
+                return m_arena.create<ast::ExprFuncCall>(loc, name, args);
+            }
+            // Identifier is variable reference
+            m_logger->info("Parsed variable reference {}", name);
+            return m_arena.create<ast::VarRef>(loc, name);
+        }
+        case TokenType::OPERATOR_NOT:
+        case TokenType::OPERATOR_SUB: {
+            auto loc = to_loc(t.source);
+            ast::Op op = t.type == TokenType::OPERATOR_SUB ? ast::Op::NEG : ast::Op::NOT;
+            auto* operand = parse_expression(bp::kPrefix);
+            if (!operand) return nullptr;
+            m_logger->info("parsed prefix operator");
+            return m_arena.create<ast::UnaryExpr>(loc, op, operand);
+        }
+        case TokenType::LPAREN: {
+            auto* e = parse_expression(0);
+            if (!e) return nullptr;
+            if (peek().type != TokenType::RPAREN) {
+                add_error(err_unexpected_token(")", t));
+                return nullptr;
+            }
+            m_logger->info("parsed ()");
+            consume();
+            return e;
+        }
+        case TokenType::KEYWORD_TRUE:
+            m_logger->info("parsed keyword treu");
+            return m_arena.create<ast::BoolLit>(to_loc(t.source), true);
+        case TokenType::KEYWORD_FALSE:
+            m_logger->info("parsed keyword false");
+            return m_arena.create<ast::BoolLit>(to_loc(t.source), false);
+        default:
+            add_error(err_unexpected_token("Expression", t));
+            return nullptr;
+    }
 }
 
-std::optional<lexer::Token> Parser::consume(unsigned int amount) noexcept {
-    if (m_curr+amount > m_tokens.size()) return std::nullopt;
+lexer::Token Parser::consume() noexcept {
+    if (m_curr >= m_tokens.size()) return m_tokens.back();
     return m_tokens[m_curr++];
 }
 
-std::optional<lexer::Token> Parser::peek(unsigned int offset) const noexcept {
-    if (m_curr+offset >= m_tokens.size()) return std::nullopt;
+lexer::Token Parser::peek(unsigned int offset) const noexcept {
+    if (m_curr+offset >= m_tokens.size()) return m_tokens.back();
     return m_tokens[m_curr+offset];
+}
+
+void Parser::add_error(ParserErr err) {
+    m_logger->error("[Parser] {}", err.message);
+    m_errors.push_back(err);
+}
+
+std::optional<BindingPower> Parser::infix_binding_power(TokenType type) {
+    switch (type) {
+        // Right-associative assignment
+        case TokenType::OPERATOR_ASSIGN:
+        case TokenType::OPERATOR_ADD_ASSIGN:
+        case TokenType::OPERATOR_SUB_ASSIGN:
+        case TokenType::OPERATOR_MUL_ASSIGN:
+        case TokenType::OPERATOR_DIV_ASSIGN:
+            return BindingPower{bp::kAssign, bp::kAssign};
+        // Left-associative equality
+        case TokenType::OPERATOR_EQUAL:
+        case TokenType::OPERATOR_NOT_EQUAL:
+            return BindingPower{bp::kEquality, bp::kEquality+1};
+        // Left-associative addition/subtraction
+        case TokenType::OPERATOR_ADD:
+        case TokenType::OPERATOR_SUB:
+            return BindingPower{bp::kAdditive, bp::kAdditive+1};
+        // Left-associative multiplication/division
+        case TokenType::OPERATOR_MUL:
+        case TokenType::OPERATOR_DIV:
+            return BindingPower{bp::kMultiplicative, bp::kMultiplicative+1};
+        default:
+            return std::nullopt;
+    }
 }
 
 } //namespace parser

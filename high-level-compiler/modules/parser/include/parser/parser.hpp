@@ -1,33 +1,43 @@
 #pragma once
 #include <vector>
-#include <optional>
 #include <expected>
+#include <memory>
+#include "core/logger.hpp"
 #include "lexer/tokens.hpp"
-#include "parser/arena_allocator.hpp"
 #include "parser/ast.hpp"
+#include "parser/errors.hpp"
+#include "parser/arena_allocator.hpp"
 
 namespace parser {
 
-struct ParserErr {
-    std::string message;
+struct BindingPower {
+    int left;
+    int right;
 };
 
 class Parser {
 public:
-    explicit Parser(std::vector<lexer::Token>&& tokens);
-    std::expected<ast::Program, ParserErr> parse();
+    Parser(size_t arena_size);
+    Parser(size_t arena_size, std::shared_ptr<core::logger::ILogger> logger);
+    std::expected<ast::Program, std::vector<ParserErr>> parse(std::vector<lexer::Token>&& tokens);
 private:
-    std::expected<ast::ReturnStmt*, ParserErr> parse_ret_stmt();
-    std::expected<ast::FuncDecl*, ParserErr> parse_func_decl();
-    std::expected<ast::IntDecl*, ParserErr> parse_int_decl();
-    std::expected<ast::BinExpr*, ParserErr> parse_expression();
-    std::expected<ast::Block*, ParserErr> parse_block();
+    ast::Decl* parse_decl();
+    ast::FuncDecl* parse_func_decl();
+    ast::GlobalVarDecl* parse_global_var_decl();
+    ast::Expr* parse_expression(int min_bp);
+    ast::Expr* parse_prefix();
+    void synchronize() {};
 
-    std::optional<lexer::Token> peek(unsigned int offset=0) const noexcept;
-    std::optional<lexer::Token> consume(unsigned int amount=1) noexcept;
+    lexer::Token peek(unsigned int offset=0) const noexcept;
+    lexer::Token consume() noexcept;
+    void add_error(ParserErr err);
+    std::optional<BindingPower> infix_binding_power(lexer::TokenType type);
     std::vector<lexer::Token> m_tokens;
+    uint64_t m_curr=0;
+
     ArenaAllocator m_arena;
-    uint64_t m_curr=0;  
+    std::vector<ParserErr> m_errors;
+    std::shared_ptr<core::logger::ILogger> m_logger;
 };
 
 } //namespace parser

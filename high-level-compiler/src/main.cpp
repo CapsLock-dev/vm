@@ -1,5 +1,6 @@
 #include "lexer/tokenizer.hpp"
 #include "core/sync_logger.hpp"
+#include "parser/parser.hpp"
 #include <fstream>
 #include <utility>
 #include <print>
@@ -29,6 +30,17 @@ int main(int argc, char** argv) {
 
     if (!res) {
         LOG_ERROR("Lexer failed");
+        return 1;
+    }
+
+    auto parser = parser::Parser(1000, logger);
+    auto parser_res = parser.parse(std::move(*res));
+
+    if (!parser_res) {
+        LOG_ERROR("Parser failed");
+        for (auto err : parser_res.error()) {
+            LOG_ERROR("Parser error: {}", err.message);
+        }
         return 1;
     }
 

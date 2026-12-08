@@ -5,97 +5,145 @@
 
 namespace parser::ast {
 
-struct Node {
-    enum class Kind {
-        IntLit, 
-        ExprFuncCall, BinExpr, 
-        ReturnStmt,
-        Block,
-        FuncDecl, IntDecl, ArgDecl,
-        VarRef,
-        Program,
-    };
-    Kind kind;
-    explicit Node(Kind k): kind(k) {}
-    virtual ~Node() = default;
+struct Location {
+    size_t line;
+    size_t col;
 };
 
 enum class Op {
+    // Binary
     ADD,
     SUB,
     MUL,
-    DIV
+    DIV,
+    EQUAL,
+    NOT_EQUAL,
+    // Unary
+    NEG,
+    NOT,
 };
 
-enum Types {
+enum class Types {
+    UNRESOLVED,
     INT,
     VOID
 };
 
-struct ExprFuncCall;
-
-struct IntLit : Node {
-    std::string val;
-    IntLit() : Node{Kind::IntLit} {}
-    explicit IntLit(std::string v) : Node{Kind::IntLit}, val{std::move(v)} {}
+struct Node {
+    Location loc;
+    explicit Node(Location loc_): loc(loc_) {}
+    virtual ~Node() = default;
+};
+struct Expr : Node {
+    explicit Expr(Location loc_): Node(loc_) {}
+    Types type = Types::UNRESOLVED;
+};
+struct Stmt : Node {
+    explicit Stmt(Location loc_): Node(loc_) {}
+};
+struct Decl : Node {
+    explicit Decl(Location loc_): Node(loc_) {}
 };
 
-struct BinExpr : Node {
+// =====================================
+// Expr
+// =====================================
+struct IntLit : Expr {
+    IntLit(Location loc_, int64_t val_): Expr(loc_), val(val_)  {}
+    int64_t val;
+};
+
+struct BoolLit : Expr {
+    BoolLit(Location loc_, bool val_): Expr(loc_), val(val_)  {}
+    bool val;
+};
+
+struct BinExpr : Expr {
+    BinExpr(Location loc_): Expr(loc_) {}
+    BinExpr(Location loc_, Op op_, Expr* lhs_, Expr* rhs_): Expr(loc_), op(op_), lhs(lhs_), rhs(rhs_)  {}
     Op op; 
-    Node* lhs;
-    Node* rhs;
-    BinExpr() : Node{Kind::BinExpr} {}
-    BinExpr(Op op, Node* l, Node* r) : Node{Kind::BinExpr}, op{op}, lhs{l}, rhs{r} {}
+    Expr* lhs;
+    Expr* rhs;
 };
 
-struct IntDecl : Node {
+struct UnaryExpr : Expr {
+    UnaryExpr(Location loc_, Op op_, Expr* lhs_): Expr(loc_), op(op_), lhs(lhs_)  {}
+    Op op; 
+    Expr* lhs;
+};
+
+struct VarRef : Expr {
+    VarRef(Location loc_, std::string name_): Expr(loc_), name(name_)  {}
     std::string name;
-    Node* val;
-    IntDecl() : Node{Kind::IntDecl} {}
-    IntDecl(std::string name, Node* val) : Node{Kind::IntDecl}, name{std::move(name)}, val{val}  {}
 };
 
-struct ArgDecl : Node {
+struct ExprFuncCall : Expr {
+    ExprFuncCall(Location loc_, std::string name_, std::vector<Expr*> args_): Expr(loc_), name(name_), args(args_) {}
+    std::string name;
+    std::vector<Expr*> args;
+};
+
+enum class AssignOp {
+    ASSIGN,
+    ADD_ASSIGN,
+    SUB_ASSIGN,
+    MUL_ASSIGN,
+    DIV_ASSIGN
+};
+
+struct AssignExpr: Expr {
+    AssignExpr(Location loc_, AssignOp op_, std::string name_, Expr* value_): Expr(loc_), op(op_), name(name_), value(value_) {}
+    AssignOp op;
+    std::string name;
+    Expr* value;
+};
+
+// =====================================
+// Stmt
+// =====================================
+
+struct ReturnStmt : Stmt {
+    // no type field, because expression already holds type
+    Expr* val; 
+};
+
+struct LocalVarDecl: Stmt {
     std::string name;
     Types type;
-    ArgDecl() : Node{Kind::ArgDecl} {}
-    ArgDecl(std::string name, Types type) : Node{Kind::ArgDecl}, name{std::move(name)}, type{type}  {}
+    Expr* val;
 };
 
-struct ExprFuncCall : Node {
-    std::string name;
-    std::vector<Node*> args;
-    ExprFuncCall() : Node{Kind::ExprFuncCall} {}
-    ExprFuncCall(std::string name, std::vector<Node*> args) : Node{Kind::ExprFuncCall}, name{std::move(name)}, args{args}  {}
-};
-
-struct ReturnStmt : Node {
-    Types type;
-    Node* val;
-    ReturnStmt() : Node{Kind::ReturnStmt} {}
-    ReturnStmt(Types type, Node* val) : Node{Kind::ReturnStmt}, type{type}, val{val}  {}
-};
-
-struct Block : Node {
+struct Block : Stmt {
     std::vector<Node*> content;
-    Block() : Node{Kind::Block} {}
-    explicit Block(std::vector<Node*> content) : Node{Kind::Block}, content{content}  {}
 };
 
-struct FuncDecl : Node{
+// =====================================
+// Decl
+// =====================================
+struct FuncArgs {
+    Location loc;
     std::string name;
-    std::vector<ArgDecl> args;
+    Types type;
+};
+
+struct GlobalVarDecl : Decl {
+    GlobalVarDecl(Location loc_): Decl(loc_) {}; 
+    GlobalVarDecl(Location loc_, std::string name_, Types type_, Expr* val_): Decl(loc_), name(name_), type(type_), val(val_) {}
+    std::string name;
+    Types type;
+    Expr* val;
+};
+
+struct FuncDecl : Decl {
+    std::string name;
+    bool is_definition;
+    std::vector<FuncArgs> args;
     Types return_type;
     Block* content;
-    FuncDecl() : Node{Kind::FuncDecl} {}
-    FuncDecl(std::string name, std::vector<ArgDecl> args, Types return_type, Block* content) 
-        : Node{Kind::FuncDecl}, name{std::move(name)}, args{args}, return_type{return_type}, content{content}  {}
 };
 
-struct Program : Node {
-    std::vector<Node*> decls;
-    Program() : Node{Kind::Program} {}
-    explicit Program(std::vector<Node*> decls) : Node{Kind::Program}, decls{decls} {}
+struct Program {
+    std::vector<Decl*> decls;
 };
 
 }
