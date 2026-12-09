@@ -305,4 +305,25 @@ std::optional<BindingPower> Parser::infix_binding_power(TokenType type) {
     }
 }
 
+void Parser::synchronize() {
+    auto is_sync_token = [](TokenType type) -> bool {
+        switch (type) {
+            case TokenType::EndOfFile:
+            case TokenType::RPAREN:
+            case TokenType::RBRACE:
+            case TokenType::SEMICOLON:
+                return true;
+            default:
+                break;
+        }
+        return false; 
+    };
+    while(!is_sync_token(peek().type)) {
+        consume(); 
+    }
+    if (peek().type != TokenType::EndOfFile) {
+        consume(); 
+    }
+}
+
 } //namespace parser

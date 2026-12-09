@@ -26,7 +26,7 @@ private:
     ast::GlobalVarDecl* parse_global_var_decl();
     ast::Expr* parse_expression(int min_bp);
     ast::Expr* parse_prefix();
-    void synchronize() {};
+    void synchronize();
 
     lexer::Token peek(unsigned int offset=0) const noexcept;
     lexer::Token consume() noexcept;
