@@ -16,6 +16,7 @@ enum class TokenType {
 
     IDENTIFIER,
     INT_LITERAL,
+    FLOAT_LITERAL,
 
     KEYWORD_TRUE,
     KEYWORD_FALSE,
@@ -26,6 +27,11 @@ enum class TokenType {
     KEYWORD_FN,
     KEYWORD_VOID,
     KEYWORD_RETURN,
+
+    KEYWORD_WHILE,
+    KEYWORD_IF,
+    KEYWORD_ELSE,
+    KEYWORD_ELIF,
 
     OPERATOR_ADD,
     OPERATOR_SUB,

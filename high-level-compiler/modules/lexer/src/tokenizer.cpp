@@ -37,7 +37,7 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize(std::string t
 
         if (std::isalpha(curr)) {
             uint64_t start = m_curr;
-            while (peek().has_value() && valid_id_symbol(*peek())) next();
+            while (peek() && valid_id_symbol(*peek())) next();
             token = text_view.substr(start, m_curr-start);
             m_logger->info("[Tokenizer] Parsed token at {}:{} - {}", m_line, m_col, token);
             
@@ -49,10 +49,16 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize(std::string t
 
         } else if (std::isdigit(curr)) {
             uint64_t start = m_curr;
+            TokenType type = TokenType::INT_LITERAL;
             while (peek().has_value() && std::isdigit(peek().value())) next();
+            if (peek() && *peek() == '.' && peek(1) && std::isdigit(*peek(1))) {
+                type = TokenType::FLOAT_LITERAL;
+                next();
+                while (peek().has_value() && std::isdigit(peek().value())) next();
+            }
             token = text_view.substr(start, m_curr-start);
             m_logger->info("[Tokenizer] Parsed token at {}:{} - {}", m_line, m_col, token); 
-            tokens.emplace_back(Token{.type = TokenType::INT_LITERAL, .value=std::string(token), .source=get_source()}) ;
+            tokens.emplace_back(Token{.type = type, .value=std::string(token), .source=get_source()}) ;
 
         } else if (m_token_chars.contains(text_view.substr(m_curr, 1))) { 
             std::optional<Token> tok = parse_token_char();
