@@ -1,6 +1,7 @@
 #include "lexer/tokenizer.hpp"
 #include "core/sync_logger.hpp"
 #include "parser/parser.hpp"
+#include "parser/ast.hpp"
 #include <fstream>
 #include <utility>
 #include <print>
@@ -43,6 +44,8 @@ int main(int argc, char** argv) {
         }
         return 1;
     }
+
+     parser::ast::printProgram(*parser_res, std::cout);
 
     return 0;
 }

@@ -146,4 +146,6 @@ struct Program {
     std::vector<Decl*> decls;
 };
 
+void printProgram(const Program& program, std::ostream& out);
+
 }
