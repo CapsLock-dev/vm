@@ -34,7 +34,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto parser = parser::Parser(1000, logger);
+    parser::ArenaAllocator arena{1000};
+    auto parser = parser::Parser(arena, logger);
     auto parser_res = parser.parse(std::move(*res));
 
     if (!parser_res) {

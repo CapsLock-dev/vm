@@ -21,11 +21,18 @@ enum class Op {
     // Unary
     NEG,
     NOT,
+    // Comparison
+    MORE,
+    LESS,
+    MORE_OR_EQUAL,
+    LESS_OR_EQUAL
 };
 
 enum class Types {
     UNRESOLVED,
     INT,
+    FLOAT,
+    BOOL,
     VOID
 };
 
@@ -53,6 +60,11 @@ struct IntLit : Expr {
     int64_t val;
 };
 
+struct FloatLit : Expr {
+    FloatLit(Location loc_, double val_): Expr(loc_), val(val_)  {}
+    double val;
+};
+
 struct BoolLit : Expr {
     BoolLit(Location loc_, bool val_): Expr(loc_), val(val_)  {}
     bool val;
@@ -62,14 +74,14 @@ struct BinExpr : Expr {
     BinExpr(Location loc_): Expr(loc_) {}
     BinExpr(Location loc_, Op op_, Expr* lhs_, Expr* rhs_): Expr(loc_), op(op_), lhs(lhs_), rhs(rhs_)  {}
     Op op; 
-    Expr* lhs;
-    Expr* rhs;
+    Expr* lhs=nullptr;
+    Expr* rhs=nullptr;
 };
 
 struct UnaryExpr : Expr {
     UnaryExpr(Location loc_, Op op_, Expr* lhs_): Expr(loc_), op(op_), lhs(lhs_)  {}
     Op op; 
-    Expr* lhs;
+    Expr* lhs=nullptr;
 };
 
 struct VarRef : Expr {
@@ -103,18 +115,39 @@ struct AssignExpr: Expr {
 // =====================================
 
 struct ReturnStmt : Stmt {
+    ReturnStmt(Location loc_): Stmt(loc_) {}
     // no type field, because expression already holds type
-    Expr* val; 
+    Expr* val; // nullptr - for "return;"
 };
 
 struct LocalVarDecl: Stmt {
+    LocalVarDecl(Location loc_): Stmt(loc_) {}
     std::string name;
     Types type;
     Expr* val;
 };
 
 struct Block : Stmt {
+    explicit Block(Location loc_): Stmt(loc_) {}
     std::vector<Node*> content;
+};
+
+struct IfStmt : Stmt {
+    IfStmt(Location loc_): Stmt(loc_) {}
+    Expr* condition=nullptr;
+    Stmt* then_branch=nullptr;
+    Stmt* else_branch=nullptr; // nullptr - no else branch
+};
+
+struct WhileStmt : Stmt {
+    WhileStmt(Location loc_): Stmt(loc_) {}
+    Expr* condition=nullptr;
+    Stmt* content=nullptr;
+};
+
+struct ExprStmt : Stmt {
+    ExprStmt(Location loc_): Stmt(loc_) {}
+    Expr* expr=nullptr;
 };
 
 // =====================================
@@ -131,15 +164,15 @@ struct GlobalVarDecl : Decl {
     GlobalVarDecl(Location loc_, std::string name_, Types type_, Expr* val_): Decl(loc_), name(name_), type(type_), val(val_) {}
     std::string name;
     Types type;
-    Expr* val;
+    Expr* val=nullptr;
 };
 
 struct FuncDecl : Decl {
+    FuncDecl(Location loc_): Decl(loc_) {}
     std::string name;
-    bool is_definition;
     std::vector<FuncArgs> args;
     Types return_type;
-    Block* content;
+    Block* content=nullptr; // nullptr - function is declaration
 };
 
 struct Program {

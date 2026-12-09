@@ -11,5 +11,7 @@ struct ParserErr {
 };
 
 ParserErr err_unexpected_token(const std::string& wanted, lexer::Token got);
+ParserErr err_invalid_float(lexer::Token got);
+ParserErr err_invalid_int(lexer::Token got);
 
 } // namespace parser

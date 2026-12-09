@@ -17,16 +17,26 @@ struct BindingPower {
 
 class Parser {
 public:
-    Parser(size_t arena_size);
-    Parser(size_t arena_size, std::shared_ptr<core::logger::ILogger> logger);
+    Parser(ArenaAllocator& arena);
+    Parser(ArenaAllocator& arena, std::shared_ptr<core::logger::ILogger> logger);
     std::expected<ast::Program, std::vector<ParserErr>> parse(std::vector<lexer::Token>&& tokens);
 private:
     ast::Decl* parse_decl();
     ast::FuncDecl* parse_func_decl();
     ast::GlobalVarDecl* parse_global_var_decl();
+
+    ast::Block* parse_block();
+    ast::Stmt* parse_statement();
+    ast::LocalVarDecl* parse_local_var_decl();
+    ast::Stmt* parse_if_statement();
+    ast::Stmt* parse_while_statement();
+    ast::Stmt* parse_return_statement();
+    ast::Stmt* parse_expression_statement();
+
     ast::Expr* parse_expression(int min_bp);
     ast::Expr* parse_prefix();
     void synchronize();
+    void synchronize_statement();
 
     lexer::Token peek(unsigned int offset=0) const noexcept;
     lexer::Token consume() noexcept;
@@ -35,7 +45,7 @@ private:
     std::vector<lexer::Token> m_tokens;
     uint64_t m_curr=0;
 
-    ArenaAllocator m_arena;
+    ArenaAllocator& m_arena;
     std::vector<ParserErr> m_errors;
     std::shared_ptr<core::logger::ILogger> m_logger;
 };

@@ -9,6 +9,8 @@ static const char* typeName(Types type) {
         case Types::UNRESOLVED: return "UNRESOLVED";
         case Types::INT:        return "INT";
         case Types::VOID:       return "VOID";
+        case Types::BOOL:       return "BOOL";
+        case Types::FLOAT:       return "FLOAT";
     }
     return "?";
 }
@@ -23,6 +25,11 @@ static const char* opName(Op op) {
         case Op::NOT_EQUAL: return "NOT_EQUAL";
         case Op::NEG:       return "NEG";
         case Op::NOT:       return "NOT";
+
+        case Op::MORE:       return "MORE";
+        case Op::LESS:       return "LESS";
+        case Op::MORE_OR_EQUAL:       return "MORE OR EQUAL";
+        case Op::LESS_OR_EQUAL:       return "LESS OR EQUAL";
     }
     return "?";
 }
@@ -55,6 +62,9 @@ static void printNode(const Node* node, std::ostream& out, int indent = 0) {
 
     if (auto n = dynamic_cast<const IntLit*>(node)) {
         out << "IntLit value=" << n->val
+            << " type=" << typeName(n->type) << '\n';
+    } else if (auto n = dynamic_cast<const FloatLit*>(node)) {
+        out << "FloatLit value=" << n->val
             << " type=" << typeName(n->type) << '\n';
     } else if (auto n = dynamic_cast<const BoolLit*>(node)) {
         out << "BoolLit value=" << (n->val ? "true" : "false")
@@ -92,6 +102,25 @@ static void printNode(const Node* node, std::ostream& out, int indent = 0) {
         out << "Block\n";
         for (const Node* child : n->content)
             printNode(child, out, indent + 2);
+    } else if (auto n = dynamic_cast<const IfStmt*>(node)) {
+        out << "IfStmt\n";
+        out << pad << "  Condition:\n";
+        printNode(n->condition, out, indent + 4);
+        out << pad << "  Then:\n";
+        printNode(n->then_branch, out, indent + 4);
+        if (n->else_branch) {
+            out << pad << "  Else:\n";
+            printNode(n->else_branch, out, indent + 4);
+        }
+    } else if (auto n = dynamic_cast<const WhileStmt*>(node)) {
+        out << "WhileStmt\n";
+        out << pad << "  Condition:\n";
+        printNode(n->condition, out, indent + 4);
+        out << pad << "  Body:\n";
+        printNode(n->content, out, indent + 4);
+    } else if (auto n = dynamic_cast<const ExprStmt*>(node)) {
+        out << "ExprStmt\n";
+        printNode(n->expr, out, indent + 2);
     } else if (auto n = dynamic_cast<const GlobalVarDecl*>(node)) {
         out << "GlobalVarDecl name=\"" << n->name
             << "\" type=" << typeName(n->type) << '\n';
@@ -99,7 +128,7 @@ static void printNode(const Node* node, std::ostream& out, int indent = 0) {
     } else if (auto n = dynamic_cast<const FuncDecl*>(node)) {
         out << "FuncDecl name=\"" << n->name
             << "\" return_type=" << typeName(n->return_type)
-            << " is_definition=" << (n->is_definition ? "true" : "false")
+            << " is_definition=" << (n->content != nullptr ? "true" : "false")
             << '\n';
 
         for (const auto& arg : n->args) {
