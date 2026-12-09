@@ -12,6 +12,7 @@ namespace lexer {
 enum class TokenizerEC {
     UNDEFINED_TOKEN,
     INTERNAL_ERROR,
+    UNCLOSED_QUOTATION,
 };
 
 class Tokenizer {
@@ -50,8 +51,16 @@ private:
         {"-=", TokenType::OPERATOR_SUB_ASSIGN},
         {"/=", TokenType::OPERATOR_DIV_ASSIGN},
         {"*=", TokenType::OPERATOR_MUL_ASSIGN},
+
         {"==", TokenType::OPERATOR_EQUAL},
         {"!=", TokenType::OPERATOR_NOT_EQUAL},
+        {"<", TokenType::OPERATOR_MORE},
+        {">", TokenType::OPERATOR_LESS},
+        {"<=", TokenType::OPERATOR_MORE_OR_EQUAL},
+        {">=", TokenType::OPERATOR_LESS_OR_EQUAL},
+
+        {"&&", TokenType::OPERATOR_AND},
+        {"||", TokenType::OPERATOR_OR},
 
         {"(", TokenType::LPAREN},
         {")", TokenType::RPAREN},

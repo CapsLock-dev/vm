@@ -60,7 +60,7 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize(std::string t
             m_logger->info("[Tokenizer] Parsed token at {}:{} - {}", m_line, m_col, token); 
             tokens.emplace_back(Token{.type = type, .value=std::string(token), .source=get_source()}) ;
 
-        } else if (m_token_chars.contains(text_view.substr(m_curr, 1))) { 
+        } else if (m_token_chars.contains(text_view.substr(m_curr, 1)) || ((curr == '&' || curr == '|') && peek(1) && *peek(1) == curr)) {
             std::optional<Token> tok = parse_token_char();
             if (!tok.has_value()) {
                 m_logger->error("[Tokenizer] Parsing failed at {}:{} - {}", m_line, m_col, curr);
@@ -105,13 +105,13 @@ std::optional<Token> Tokenizer::parse_token_char() noexcept {
         next(1);
         return Token{.type=type, .value=std::string(view), .source=get_source()};
     }
-    if (peek(1) && *peek(1) == '=') {
+    if ((peek(0) && peek(1) && ((*peek(0) == '&' && *peek(1) == '&') || (*peek(0) == '|' && *peek(1) == '|'))) || (peek(1) && *peek(1) == '=')) {
         view = view.substr(m_curr, 2);
         next(2);
     } else {
-        view = view.substr(m_curr, 1);
-        next(1);
-    }
+    view = view.substr(m_curr, 1);
+    next(1);
+}
     if (!m_token_chars.contains(view)) return std::nullopt;
     return Token{.type = m_token_chars.at(view), .value=std::string(view), .source=get_source()};
 }

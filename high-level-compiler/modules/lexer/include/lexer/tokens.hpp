@@ -49,6 +49,13 @@ enum class TokenType {
     
     OPERATOR_EQUAL, // == 
     OPERATOR_NOT_EQUAL, // != 
+    OPERATOR_MORE, // <
+    OPERATOR_LESS, // >
+    OPERATOR_MORE_OR_EQUAL, // <=
+    OPERATOR_LESS_OR_EQUAL, // >=
+
+    OPERATOR_AND, // &&
+    OPERATOR_OR, // ||
 
     LPAREN, RPAREN, // ( )
     LBRACE, RBRACE, // { }

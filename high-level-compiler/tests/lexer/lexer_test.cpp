@@ -65,7 +65,7 @@ TEST_CASE("Tokenizer valid identifier", "[lexer]") {
 
 TEST_CASE("Tokenizer all operators", "[lexer]") {
     using namespace lexer;
-    std::string text = "+= -= /= *= - = * + != == !a !1 -a -1";
+    std::string text = "+= -= /= *= - = * + != == !a !1 -a -1 < > <= >= && ||";
     Tokenizer tokenizer{};
     auto res = tokenizer.tokenize(std::move(text));
     REQUIRE(res.has_value());
@@ -93,6 +93,14 @@ TEST_CASE("Tokenizer all operators", "[lexer]") {
 
         {.type=TokenType::OPERATOR_NEG, .value="-", .source={}},
         {.type=TokenType::INT_LITERAL, .value="1", .source={}},
+
+        {.type=TokenType::OPERATOR_MORE, .value="<", .source={}},
+        {.type=TokenType::OPERATOR_LESS, .value=">", .source={}},
+        {.type=TokenType::OPERATOR_MORE_OR_EQUAL, .value="<=", .source={}},
+        {.type=TokenType::OPERATOR_LESS_OR_EQUAL, .value=">=", .source={}},
+
+        {.type=TokenType::OPERATOR_AND, .value="&&", .source={}},
+        {.type=TokenType::OPERATOR_OR, .value="||", .source={}},
 
         {.type=TokenType::EndOfFile, .value="EOF", .source={}},
     };
