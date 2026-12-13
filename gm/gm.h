@@ -27,6 +27,8 @@ typedef struct {
     Word          regs[REG_COUNT];
     const uint8_t *code;
     size_t        code_len;
+    const uint8_t *data;
+    size_t        data_len;
 
     uint8_t       *mem;
     size_t        mem_size;

@@ -45,6 +45,9 @@ typedef enum {
     OP_ARR_SET    = 33,
     OP_ARR_LEN    = 34,
     OP_GC_COLLECT = 35,
+    OP_LOAD_ADDR  = 36,
+    OP_DATA_GET   = 37,
+    OP_PRINT_STR  = 38,
 } Opcode;
 
 typedef struct {
@@ -90,6 +93,9 @@ static InstrInfo instructions[] = {
     {"arr_get",    "rrr", OP_ARR_GET},
     {"arr_set",    "rrr", OP_ARR_SET},
     {"arr_len",    "rr",  OP_ARR_LEN},
+    {"load_addr",  "ra",  OP_LOAD_ADDR},
+    {"data_get",   "rrr", OP_DATA_GET},
+    {"print_str",  "r",   OP_PRINT_STR},
 
 };
 

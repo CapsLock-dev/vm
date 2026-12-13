@@ -24,6 +24,19 @@ static bool vm_read_byte(Vm *vm, uint8_t *out) {
     return true;
 }
 
+static bool vm_data_offset(const Vm *vm, int64_t addr, uint64_t *out) {
+    if (addr < 0) return false;
+
+    uint64_t absolute = (uint64_t)addr;
+    if (absolute < vm->code_len) return false;
+
+    uint64_t offset = absolute - vm->code_len;
+    if (offset >= vm->data_len) return false;
+
+    *out = offset;
+    return true;
+}
+
 static bool vm_read_8byte(Vm *vm, uint64_t *out) {
     if (vm->ip > vm->code_len || vm->code_len - vm->ip < 8) {
         LOG_ERROR("Read 8 bytes out of bounds: ip = %zu, code_len = %zu",
@@ -529,6 +542,58 @@ void vm_execute_step(Vm *vm) {
 
         case OP_GC_COLLECT: {
             gc_collect(vm);
+            break;
+        }
+
+        case OP_LOAD_ADDR: {
+            uint8_t  dst;
+            uint64_t imm;
+            if (!vm_read_byte(vm, &dst) || !vm_read_8byte(vm, &imm)) break;
+            int64_t addr;
+            memcpy(&addr, &imm, sizeof(addr));
+            vm->regs[dst] = nb_box_int(addr);
+            break;
+        }
+
+        case OP_DATA_GET: {
+            uint8_t dst, addr_reg, idx_reg;
+            if (!vm_read_byte(vm, &dst) || !vm_read_byte(vm, &addr_reg) || !vm_read_byte(vm, &idx_reg)) break;
+            if (!nb_is_int(vm->regs[addr_reg]) || !nb_is_int(vm->regs[idx_reg])) {
+                vm->status = VM_FAULT_TYPE;
+                break;
+            }
+
+            uint64_t offset;
+            int64_t addr = nb_as_int(vm->regs[addr_reg]);
+            int64_t idx  = nb_as_int(vm->regs[idx_reg]);
+            if (!vm_data_offset(vm, addr, &offset) || idx < 0
+                    || (uint64_t)idx >= vm->data_len - offset) {
+                vm->status = VM_FAULT_OOB;
+                break;
+            }
+
+            vm->regs[dst] = nb_box_int(vm->data[offset + (uint64_t)idx]);
+            break;
+        }
+
+        case OP_PRINT_STR: {
+            uint8_t addr_reg;
+            if (!vm_read_byte(vm, &addr_reg)) break;
+            if (!nb_is_int(vm->regs[addr_reg])) {
+                vm->status = VM_FAULT_TYPE;
+                break;
+            }
+
+            uint64_t offset;
+            if (!vm_data_offset(vm, nb_as_int(vm->regs[addr_reg]), &offset)) {
+                vm->status = VM_FAULT_OOB;
+                break;
+            }
+
+            while (offset < vm->data_len && vm->data[offset] != 0) {
+                putchar(vm->data[offset++]);
+            }
+            putchar('\n');
             break;
         }
 
