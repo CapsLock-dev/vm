@@ -8,6 +8,7 @@
 #include <string.h>
 
 static bool gmld_check_symtab(const uint8_t*file, const gm_sectable_entry*symtab);
+static bool gmld_check_reloctab(const uint8_t*file, const gm_sectable_entry*symtab);
 
 bool gmld_check_format(const uint8_t*file, size_t buflen)
 {

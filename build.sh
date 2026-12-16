@@ -1,6 +1,6 @@
 #!/bin/bash
 mkdir -p build/
-FLAGS="-ggdb -Wall -Wextra"
+FLAGS="-ggdb -Wall -Wextra -pedantic"
 INCLUDE_GME="-Igm -Icommon -Iinterface"
 INCLUDE_GASM="-Igasm/assembler -Icommon -Iinterface"
 GME_COMMON_DIRS=(
@@ -52,7 +52,7 @@ needs_rebuild() {
         if [ "$source" -nt "$target" ]; then
             return 0
         fi
-    done < <(expand_deps "$@")
+    done < <(expand_deps "$@") #wtf is that
 
     return 1
 }
@@ -116,15 +116,17 @@ while [ $# -gt 0 ]; do
             echo "Usage: $0 [--build] [--examples]"
             exit 0
             ;;
-        *)
-            echo "Unknown option: $1" >&2
-            echo "Usage: $0 [--build] [--examples]" >&2
-            exit 1
-            ;;
+        #*)
+        #    echo "Unknown option: $1" >&2
+        #    echo "Usage: $0 [--build] [--examples]" >&2
+        #    exit 1
+        #    ;;
     esac
     shift
 done
 
-[ "$do_build" -eq 1 ] && build_all
+[ "$do_build" -eq 1 ] && build_all && (cd gmld ; make "${2}")
 [ "$do_examples" -eq 1 ] && run_examples
+
+
 exit 0
