@@ -7,10 +7,11 @@ TEST_CASE("Parse function", "[parser]") {
     using namespace parser;
 
     std::string text = "fn int main(int arg_1, int arg_2, int arg_3) {\nreturn 0;\n}";
-    lexer::Tokenizer tokenizer{text};
-    auto res_opt = tokenizer.tokenize();
-    REQUIRE(res_opt.has_value());
-    REQUIRE(!res_opt->empty());
+    lexer::Tokenizer tokenizer{};
+    auto tokenizer_res = tokenizer.tokenize(text);
+    REQUIRE(tokenizer_res.has_value());
+    REQUIRE(!tokenizer_res->empty());
 
-    Parser p{std::move(*res_opt)}; 
+    parser::ArenaAllocator arena{1000};
+    Parser p{arena}; 
 }

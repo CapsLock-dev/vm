@@ -1,2 +1,5 @@
-int a = 1;
-int b = func(a + b + c) + func(a + b * c) + a;
+fn void sum(int n1, int n2);
+
+fn int main(int arg1, int arg2, bool arg3, float arg4) {
+    return 0+0;
+}

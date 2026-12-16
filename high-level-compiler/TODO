@@ -2,3 +2,8 @@
 2) Tests
 3) Semantic analysis
 4) Code generation
+
+Lexer:
+Add string literals, break, continue,
+
+
