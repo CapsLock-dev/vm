@@ -22,26 +22,10 @@ int main()
 	size_t newlen;
 	uint8_t*prog2=gmld_update_abi(prog, &newlen);
 	
-	size_t sc;
-	GmSection*parsed=gmld_parse_sections(prog2, &sc);
-	if(!parsed) { LOG_BUG("parsing prog2 returned error"); free(prog2); free(prog); return 0;}
-	LOG_INFO("%zu sections found:", sc);
-	for(size_t i=0; i<sc; i++)
-	{
-		LOG_INFO("section %s", parsed[i].sname);
-		uint8_t*printhead=parsed[i].data.raw;
-		for(size_t i1=0; i1<parsed[i].length; i1+=4)
-		{
-			LOG_INFO("%2x %2x %2x %2x",
-				*printhead,
-				(i1+1<parsed[i].length ? printhead[1] : 0),
-				(i1+2<parsed[i].length ? printhead[2] : 0),
-				(i1+3<parsed[i].length ? printhead[3] : 0)
-				);
-			printhead+=4;
-		}
-		LOG_INFO("\n");
-	}
+	size_t sc=1;
+	GmSection*parsed;//=gmld_parse_sections(prog2, &sc);
+	//if(!parsed) { LOG_BUG("parsing prog2 returned error"); free(prog2); free(prog); return 0;}
+
 
 	GmFile deepparsed;
 	if(!gmld_parse_full(prog2, &deepparsed)) return 1;
@@ -79,7 +63,9 @@ int main()
 		.data.symbols=NULL,
 		.sname=strmkdyn(".symtab_test2")
 	};
+	sm.name=strmkdyn("symbol2");
 	if(!gmld_mark_symbol(&st, &(deepparsed.sections[1]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	sm.name=strmkdyn("symbol3");
 	if(!gmld_mark_symbol(&st, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
 	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
 	
@@ -87,27 +73,44 @@ int main()
 	//for(size_t i=0; i<newlen; i++)
 	//{
 	//	putc(prog3[i], stdout);
-	parsed=gmld_parse_sections(prog3, &sc);
+	//parsed=gmld_parse_sections(prog3, &sc);
+	gmld_dealloc_gmfile(&deepparsed);
+	if(!gmld_parse_full(prog3, &deepparsed)) return 1;
+	parsed=deepparsed.sections;
 	if(!parsed) { LOG_BUG("parsing prog3 returned error"); free(prog2); free(prog); return 0;}
+	sc=deepparsed.seccount;
 	LOG_INFO("%zu sections found:", sc);
 	for(size_t i=0; i<sc; i++)
 	{
 		LOG_INFO("section %s", parsed[i].sname);
-		uint8_t*printhead=parsed[i].data.raw;
-		for(size_t i1=0; i1<parsed[i].length; i1+=4)
+		switch(parsed[i].stype)
 		{
-			LOG_INFO("%2x %2x %2x %2x",
-				*printhead,
-				(i1+1<parsed[i].length ? printhead[1] : 0),
-				(i1+2<parsed[i].length ? printhead[2] : 0),
-				(i1+3<parsed[i].length ? printhead[3] : 0)
-				);
-			printhead+=4;
+			case(GMLD_SYMTAB):
+			{
+				for(size_t i1=0; i1<parsed[i].entries_count; i1++)
+					LOG_INFO("symbol \"%s\"", parsed[i].data.symbols[i1].name);
+				break;
+			}
+			default:
+			{
+				uint8_t*printhead=parsed[i].data.raw;
+				for(size_t i1=0; i1<parsed[i].length; i1+=4)
+				{
+					LOG_INFO("%2x %2x %2x %2x",
+							*printhead,
+							(i1+1<parsed[i].length ? printhead[1] : 0),
+							(i1+2<parsed[i].length ? printhead[2] : 0),
+							(i1+3<parsed[i].length ? printhead[3] : 0)
+						   );
+					printhead+=4;
+				}
+			}
 		}
 		LOG_INFO("\n");
 	}
 	fprintf(stderr, "\n%s\n", (gmld_check_format(prog3, newlen) ? "true" : "false")); //
 	for(size_t i=0; i<newlen; i++)
 		putc((char)prog3[i], stdout);
+	gmld_dealloc_gmfile(&deepparsed);
 	free(prog2); free(prog); free(prog3);
 }

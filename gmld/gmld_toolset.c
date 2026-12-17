@@ -163,6 +163,84 @@ uint8_t*gmld_update_abi(const uint8_t*loaded, size_t*reslength)
 	return out;
 }
 
+bool gmld_parse_symtab(GmSection*symtab, GmSection*reftable)
+{
+	uint8_t*buf=symtab->data.raw, *bptr;
+	bptr=buf;
+
+	GmSymbol*smbs=malloc(sizeof(GmSymbol)*symtab->entries_count);
+	if(!smbs) { LOG_ERROR("couldn't malloc GmSymbol buffer"); LOG_INFO("for %zu entries", symtab->entries_count); return false; };
+	for(size_t i=0; i<symtab->entries_count; i++)
+	{
+		gm_symtab_entry entry=*((gm_symtab_entry*)bptr);
+		smbs[i]=(GmSymbol)
+		{
+			.ssem=entry.ssem,
+			.stype=entry.stype,
+			.target=reftable+entry.ssecindex,
+			.offset=entry.offset,
+			.size=entry.size,
+			.syminfo=entry.syminfo
+		};
+		bptr+=sizeof(gm_symtab_entry);
+	}
+	for(size_t i=0; i<symtab->entries_count; i++)
+	{
+		size_t len=strlen(bptr)+1;
+		smbs[i].name=malloc(len);
+		memcpy(smbs[i].name, bptr, len);
+		if(!smbs[i].name)
+		{
+			LOG_ERROR("couldn't allocate string buffer");
+			LOG_INFO("for \"%s\"", bptr);
+			for(size_t i1=0; i1<i; i1++)
+				free(smbs[i1].name);
+			free(smbs);
+			return false;
+		}
+		bptr+=len;
+	}
+	symtab->data.symbols=smbs;
+	symtab->length=0;
+	return true;
+}
+
+bool gmld_parse_reloctab(GmSection*reloctab, GmSection*reftable)
+{
+	uint8_t*buf=reloctab->data.raw, *bptr;
+	bptr=buf;
+
+	GmRelocation*rels=malloc(sizeof(GmRelocation)*reloctab->entries_count);
+	if(!rels) { LOG_ERROR("couldn't malloc GmRelocation buffer"); LOG_INFO("for %zu entries", reloctab->entries_count); return false; };
+	for(size_t i=0; i<reloctab->entries_count; i++)
+	{
+		gm_reltab_entry entry=*((gm_reltab_entry*)bptr);
+		rels[i]=(GmRelocation)
+		{
+			.reqs=entry.reqs,
+			.offset=entry.target_offset,
+			.target=reftable+entry.target_secid
+		};
+		bptr+=sizeof(gm_reltab_entry);
+	}
+	for(size_t i=0; i<reloctab->entries_count; i++)
+	{
+		size_t len=strlen(bptr)+1;
+		rels[i].requested_symbol=malloc(len);
+		if(!rels[i].requested_symbol) { LOG_ERROR("couldn't allocate string buffer"); LOG_INFO("for \"%s\"", (char*)bptr);
+			for(size_t i1=0; i1<i; i1++)
+				free(rels[i1].requested_symbol);
+			free(rels);
+			return false;
+		}
+		memcpy(rels[i].requested_symbol, bptr, len);
+		bptr+=len;
+	}
+	reloctab->data.relocations=rels;
+	reloctab->length=0;
+	return true;
+}
+
 GmSection*gmld_parse_sections(const uint8_t*file, size_t*seccount)
 {
 	uint8_t header[GM_HEADER_SIZE];
@@ -223,6 +301,31 @@ bool gmld_parse_full(const uint8_t*file, GmFile*result)
 	result->sections=parseattempt;
 	result->seccount=ct;
 	memcpy(result->header, (uint8_t*)file, GM_HEADER_SIZE);
+	for(size_t i=0; i<result->seccount; i++)
+		switch(result->sections[i].stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				if(!gmld_parse_symtab(result->sections+i, result->sections)) {
+					LOG_ERROR("couldn't parse symtab section");
+					LOG_INFO("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
+					LOG_INFO("unparsed symtab sections have non-zero length");
+					return false;
+				}
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				if(!gmld_parse_reloctab(result->sections+i, result->sections)) {
+					LOG_ERROR("couldn't parse reloctab section");
+					LOG_INFO("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
+					LOG_INFO("unparsed reloctab sections have non-zero length");
+					return false;
+				}
+				break;
+			}
+			default: continue;
+		}
 	return true;
 }
 
@@ -468,4 +571,34 @@ bool gmld_mark_symbol(GmSection*symtab, const GmSection*target, const GmSymbol*s
 	symtab->data.symbols=rl;
 	symtab->entries_count++;
 	return true;
+}
+
+void gmld_dealloc_gmfile(GmFile*target)
+{
+	for(size_t i=0; i<target->seccount; i++)
+	{
+		GmSection*sc=target->sections+i;
+		switch(target->sections[i].stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				if(target->sections[i].length) continue; //failsafe for unparsed sections
+				for(size_t ii=0; ii<sc->entries_count; ii++)
+					free(sc->data.symbols[ii].name);
+				free(sc->data.symbols);
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				if(target->sections[i].length) continue;
+				for(size_t ii=0; ii<sc->entries_count; ii++)
+					free(sc->data.relocations[i].requested_symbol);
+				free(sc->data.relocations);
+				break;
+			}
+		}
+		free(sc->sname);
+	}
+	free(target->sections);
+	return; //
 }

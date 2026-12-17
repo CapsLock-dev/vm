@@ -83,8 +83,8 @@ uint8_t*gmld_update_abi(const uint8_t*file, size_t*reslength); //for testing
 bool gmld_check_format(const uint8_t*file, size_t buflen); //check if it's a valid gm2 file
 
 GmSection* gmld_parse_sections(const uint8_t* file, size_t*seccount);
-bool gmld_parse_symtab(GmSection*symtab);
-bool gmld_parse_reloctab(GmSection*reloctab);
+bool gmld_parse_symtab(GmSection*symtab, GmSection*reftable);
+bool gmld_parse_reloctab(GmSection*reloctab, GmSection*reftable);
 
 bool gmld_parse_full(const uint8_t* file, GmFile*result);
 uint8_t* gmld_collect_file(const GmFile* source, size_t*ressize);
@@ -99,5 +99,7 @@ bool gmld_has_symbol(const GmSection*symtab, const char*name);
 bool gmld_relocate(GmRelocation*target, GmFile*file);
 
 bool gmld_dynamic_link(GmFile*target, const GmFile*library); //distant future
+
+void gmld_dealloc_gmfile(GmFile*target); //target itself isn't freed, only its contents
 
 #endif
