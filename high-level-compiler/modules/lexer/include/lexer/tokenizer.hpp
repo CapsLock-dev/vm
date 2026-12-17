@@ -86,6 +86,7 @@ private:
         {"void", TokenType::KEYWORD_VOID},
         {"return", TokenType::KEYWORD_RETURN},
         {"fn", TokenType::KEYWORD_FN},
+        {"extern", TokenType::KEYWORD_EXTERN},
         {"while", TokenType::KEYWORD_WHILE},
         {"if", TokenType::KEYWORD_IF},
         {"else", TokenType::KEYWORD_ELSE},

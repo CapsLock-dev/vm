@@ -6,13 +6,14 @@ TEST_CASE("Tokenizer basic example", "[lexer]") {
     using namespace lexer;
     std::expected<std::vector<Token>, TokenizerEC> res;
     {
-        std::string text = "fn int main(   int arg_1    ,   int     arg_2    ,  int   arg_3   ) {\n   return 0   ;\n}";
+        std::string text = "extern fn int main(   int arg_1    ,   int     arg_2    ,  int   arg_3   ) {\n   return 0   ;\n}";
         Tokenizer tokenizer{};
         res = tokenizer.tokenize(text);
         REQUIRE(res.has_value());
         REQUIRE(!res->empty());
     }
     std::vector<Token> want = {
+        {.type=TokenType::KEYWORD_EXTERN, .value="extern", .source={}},
         {.type=TokenType::KEYWORD_FN, .value="fn", .source={}},
         {.type=TokenType::KEYWORD_INT, .value="int", .source={}},
         {.type=TokenType::IDENTIFIER, .value="main", .source={}},

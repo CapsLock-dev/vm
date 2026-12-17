@@ -202,6 +202,7 @@ struct GlobalVarDecl : Decl {
     std::string name;
     Type type;
     Expr* val=nullptr;
+    bool is_extern=false;
 };
 
 struct FuncDecl : Decl {
@@ -210,6 +211,7 @@ struct FuncDecl : Decl {
     std::vector<FuncArgs> args;
     Type return_type;
     Block* content=nullptr; // nullptr - function is declaration
+    bool is_extern=false;
 };
 
 struct Program {

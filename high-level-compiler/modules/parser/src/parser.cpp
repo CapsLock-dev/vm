@@ -95,15 +95,20 @@ std::optional<ast::Type> Parser::parse_type(bool allow_void) {
 ast::Decl* Parser::parse_decl() {
     Token t = peek();
     if (t.type != TokenType::EndOfFile) {
+        bool is_extern = t.type == TokenType::KEYWORD_EXTERN;
+        if (is_extern) {
+            consume();
+            t = peek();
+        }
         switch (t.type) {
             case TokenType::KEYWORD_FN: {
-                return parse_func_decl();
+                return parse_func_decl(is_extern);
             }
             case TokenType::KEYWORD_STRING:
             case TokenType::KEYWORD_BOOL: 
             case TokenType::KEYWORD_FLOAT: 
             case TokenType::KEYWORD_INT: {
-                return parse_global_var_decl();
+                return parse_global_var_decl(is_extern);
             }
             default:
                 add_error(err_unexpected_token("Func/var declaration", t));
@@ -113,9 +118,10 @@ ast::Decl* Parser::parse_decl() {
     return nullptr;
 }
 
-ast::FuncDecl* Parser::parse_func_decl() {
+ast::FuncDecl* Parser::parse_func_decl(bool is_external) {
     Token t = consume(); // fn
     auto* f = m_arena.create<ast::FuncDecl>(to_loc(t.source));
+    f->is_extern = is_external;
 
     auto ret_type = parse_type(true);
     if (!ret_type) return nullptr;
@@ -349,11 +355,12 @@ ast::Stmt* Parser::parse_expression_statement() {
     return expr_stmt;
 }
 
-ast::GlobalVarDecl* Parser::parse_global_var_decl() { 
+ast::GlobalVarDecl* Parser::parse_global_var_decl(bool is_external) { 
     auto loc = to_loc(peek().source);
     auto type = parse_type();
     if (!type) return nullptr;
     auto var = m_arena.create<ast::GlobalVarDecl>(loc);
+    var->is_extern = is_external;
     var->type = *type;
     Token t = consume();
     if (t.type != TokenType::IDENTIFIER) {

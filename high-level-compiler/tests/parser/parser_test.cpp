@@ -148,3 +148,13 @@ TEST_CASE("Reject invalid array and statement syntax", "[parser]") {
         REQUIRE_FALSE(p.parse(std::move(*tokens)));
     }
 }
+
+TEST_CASE("Extern parsing", "[parser]") {
+    lexer::Tokenizer tokenizer;
+    parser::ArenaAllocator arena{1000};
+    parser::Parser p{arena};
+    std::string code = "extern fn int sum(int n1, int n2);\n extern string lit;";
+    auto tokens = tokenizer.tokenize(code);
+    REQUIRE(tokens);
+    REQUIRE(p.parse(std::move(*tokens)));
+}

@@ -38,6 +38,8 @@ enum class TokenType {
     KEYWORD_ELSE,
     KEYWORD_ELIF,
 
+    KEYWORD_EXTERN,
+
     OPERATOR_ADD,
     OPERATOR_SUB,
     OPERATOR_DIV,
