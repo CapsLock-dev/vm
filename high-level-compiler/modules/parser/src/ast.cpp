@@ -1,4 +1,5 @@
 #include "parser/ast.hpp"
+#include <format>
 #include <iostream>
 #include <string>
 
@@ -7,6 +8,7 @@ namespace parser::ast {
 static const char* typeName(Types type) {
     switch (type) {
         case Types::UNRESOLVED: return "UNRESOLVED";
+        case Types::STRING:     return "STRING";
         case Types::INT:        return "INT";
         case Types::VOID:       return "VOID";
         case Types::BOOL:       return "BOOL";
@@ -15,8 +17,14 @@ static const char* typeName(Types type) {
     return "?";
 }
 
+static std::string typeName(Type type) {
+    return std::string(typeName(type.base)) + (type.is_array ? "[]" : "");
+}
+
 static const char* opName(Op op) {
     switch (op) {
+        case Op::AND:       return "AND";
+        case Op::OR:        return "OR";
         case Op::ADD:       return "ADD";
         case Op::SUB:       return "SUB";
         case Op::MUL:       return "MUL";
@@ -69,6 +77,16 @@ static void printNode(const Node* node, std::ostream& out, int indent = 0) {
     } else if (auto n = dynamic_cast<const BoolLit*>(node)) {
         out << "BoolLit value=" << (n->val ? "true" : "false")
             << " type=" << typeName(n->type) << '\n';
+    } else if (auto n = dynamic_cast<const StringLit*>(node)) {
+        out << "StringLit value=" << std::format("{:?}", n->val)
+            << " type=" << typeName(n->type) << '\n';
+    } else if (auto n = dynamic_cast<const ArrayAllocExpr*>(node)) {
+        out << "ArrayAllocExpr element_type=" << typeName(n->element_type)
+            << " size=" << n->size << " type=" << typeName(n->type) << '\n';
+    } else if (auto n = dynamic_cast<const ArrayIndexExpr*>(node)) {
+        out << "ArrayIndexExpr type=" << typeName(n->type) << '\n';
+        printNode(n->array, out, indent + 2);
+        printNode(n->index, out, indent + 2);
     } else if (auto n = dynamic_cast<const BinExpr*>(node)) {
         out << "BinExpr op=" << opName(n->op)
             << " type=" << typeName(n->type) << '\n';
@@ -88,9 +106,13 @@ static void printNode(const Node* node, std::ostream& out, int indent = 0) {
             printNode(arg, out, indent + 2);
     } else if (auto n = dynamic_cast<const AssignExpr*>(node)) {
         out << "AssignExpr op=" << assignOpName(n->op)
-            << " name=\"" << n->name
-            << "\" type=" << typeName(n->type) << '\n';
+            << " type=" << typeName(n->type) << '\n';
+        printNode(n->lhs, out, indent + 2);
         printNode(n->value, out, indent + 2);
+    } else if (dynamic_cast<const BreakStmt*>(node)) {
+        out << "BreakStmt\n";
+    } else if (dynamic_cast<const ContinueStmt*>(node)) {
+        out << "ContinueStmt\n";
     } else if (auto n = dynamic_cast<const ReturnStmt*>(node)) {
         out << "ReturnStmt\n";
         printNode(n->val, out, indent + 2);

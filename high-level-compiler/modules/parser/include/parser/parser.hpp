@@ -21,6 +21,8 @@ public:
     Parser(ArenaAllocator& arena, std::shared_ptr<core::logger::ILogger> logger);
     std::expected<ast::Program, std::vector<ParserErr>> parse(std::vector<lexer::Token>&& tokens);
 private:
+    std::optional<ast::Type> parse_type(bool allow_void=false); // allow_void used for functions, dissallowed for variables
+    ast::Expr* parse_array_alloc(ast::Types element_type);
     ast::Decl* parse_decl();
     ast::FuncDecl* parse_func_decl();
     ast::GlobalVarDecl* parse_global_var_decl();

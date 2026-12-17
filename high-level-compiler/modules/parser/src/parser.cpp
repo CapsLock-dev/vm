@@ -1,6 +1,7 @@
 #include "parser/parser.hpp"
 #include "core/logger.hpp"
 #include "core/null_logger.hpp"
+#include <charconv>
 #include <string>
 
 namespace parser {
@@ -15,6 +16,7 @@ namespace bp {
     const constexpr int kComparisons = 7; // <, >, <=, >=
     const constexpr int kAdditive = 10; // +, - (binary)
     const constexpr int kMultiplicative = 20; // *, /
+    const constexpr int kIndex = 40; // [i]
     const constexpr int kPrefix = 30; // -a, !a (unary)
 }
 
@@ -59,6 +61,37 @@ std::expected<ast::Program, std::vector<ParserErr>> Parser::parse(std::vector<le
     return prog;
 }
 
+static std::optional<ast::Types> base_type(TokenType type) {
+    switch (type) {
+        case TokenType::KEYWORD_INT: return ast::Types::INT;
+        case TokenType::KEYWORD_FLOAT: return ast::Types::FLOAT;
+        case TokenType::KEYWORD_BOOL: return ast::Types::BOOL;
+        case TokenType::KEYWORD_STRING: return ast::Types::STRING;
+        default: return std::nullopt;
+    }
+}
+
+std::optional<ast::Type> Parser::parse_type(bool allow_void) {
+    if (allow_void && peek().type == TokenType::KEYWORD_VOID) {
+        consume();
+        return ast::Type{ast::Types::VOID};
+    }
+    auto base = base_type(peek().type);
+    if (!base) {
+        add_error(err_unexpected_token("Type", peek()));
+        return std::nullopt;
+    }
+    consume();
+    if (peek().type != TokenType::LBRACKET) return ast::Type{*base};
+    consume();
+    if (peek().type != TokenType::RBRACKET) {
+        add_error(err_unexpected_token("]", peek()));
+        return std::nullopt;
+    }
+    consume();
+    return ast::Type{*base, true};
+}
+
 ast::Decl* Parser::parse_decl() {
     Token t = peek();
     if (t.type != TokenType::EndOfFile) {
@@ -66,6 +99,7 @@ ast::Decl* Parser::parse_decl() {
             case TokenType::KEYWORD_FN: {
                 return parse_func_decl();
             }
+            case TokenType::KEYWORD_STRING:
             case TokenType::KEYWORD_BOOL: 
             case TokenType::KEYWORD_FLOAT: 
             case TokenType::KEYWORD_INT: {
@@ -83,24 +117,9 @@ ast::FuncDecl* Parser::parse_func_decl() {
     Token t = consume(); // fn
     auto* f = m_arena.create<ast::FuncDecl>(to_loc(t.source));
 
-    switch (peek(0).type) {
-        case TokenType::KEYWORD_INT:
-            f->return_type = ast::Types::INT;
-            break;
-        case TokenType::KEYWORD_BOOL:
-            f->return_type= ast::Types::BOOL;
-            break;
-        case TokenType::KEYWORD_FLOAT:
-            f->return_type = ast::Types::FLOAT;
-            break;
-        case TokenType::KEYWORD_VOID:
-            f->return_type = ast::Types::VOID;
-            break;
-        default:
-            add_error(err_unexpected_token("Function return type", peek(0)));
-            return nullptr;
-    }
-    consume();
+    auto ret_type = parse_type(true);
+    if (!ret_type) return nullptr;
+    f->return_type = *ret_type;
 
     if (peek(0).type != TokenType::IDENTIFIER) {  
         add_error(err_unexpected_token("Function identifier", peek(0)));
@@ -116,30 +135,16 @@ ast::FuncDecl* Parser::parse_func_decl() {
     t = consume();
     if (peek(0).type != TokenType::RPAREN) {
         std::string name;
-        ast::Types type;
         while (true) {
-            switch (peek(0).type) {
-                case TokenType::KEYWORD_INT:
-                    type = ast::Types::INT;
-                    break;
-                case TokenType::KEYWORD_BOOL:
-                    type = ast::Types::BOOL;
-                    break;
-                case TokenType::KEYWORD_FLOAT:
-                    type = ast::Types::FLOAT;
-                    break;
-                default:
-                    add_error(err_unexpected_token("Argument type", peek(0)));
-                    return nullptr;
-            }
-            t = consume();
+            auto type = parse_type();
+            if (!type) return nullptr;
             if (peek(0).type != TokenType::IDENTIFIER) {
                 add_error(err_unexpected_token("Argument identifier", peek(0)));
                 return nullptr;
             }
             t = consume();
             name = t.value;
-            f->args.emplace_back(ast::FuncArgs{.loc = to_loc(t.source), .name=name, .type=type});
+            f->args.emplace_back(ast::FuncArgs{.loc = to_loc(t.source), .name=name, .type=*type});
             if (peek(0).type != TokenType::COMMA) break;
             consume();
         }
@@ -192,11 +197,25 @@ ast::Block* Parser::parse_block() {
 }
 
 ast::Stmt* Parser::parse_statement() {
+    if (base_type(peek().type) && peek(1).type == TokenType::LBRACKET &&
+        peek(2).type != TokenType::RBRACKET) return parse_expression_statement();
     switch (peek().type) {
         case TokenType::KEYWORD_INT:
         case TokenType::KEYWORD_FLOAT:
         case TokenType::KEYWORD_BOOL:
+        case TokenType::KEYWORD_STRING:
             return parse_local_var_decl();
+        case TokenType::KEYWORD_BREAK:
+        case TokenType::KEYWORD_CONTINUE: {
+            auto t = consume();
+            if (peek().type != TokenType::SEMICOLON) {
+                add_error(err_unexpected_token(";", peek()));
+                return nullptr;
+            }
+            consume();
+            if (t.type == TokenType::KEYWORD_BREAK) return m_arena.create<ast::BreakStmt>(to_loc(t.source));
+            return m_arena.create<ast::ContinueStmt>(to_loc(t.source));
+        }
         case TokenType::KEYWORD_IF:
             return parse_if_statement();
         case TokenType::KEYWORD_WHILE:
@@ -211,29 +230,21 @@ ast::Stmt* Parser::parse_statement() {
 }
 
 ast::LocalVarDecl* Parser::parse_local_var_decl() {
+    auto loc = to_loc(peek().source);
+    auto type = parse_type();
+    if (!type) return nullptr;
+    auto var = m_arena.create<ast::LocalVarDecl>(loc);
+    var->type = *type;
     Token t = consume();
-    auto var = m_arena.create<ast::LocalVarDecl>(to_loc(t.source));
-
-    switch (t.type) {
-        case TokenType::KEYWORD_INT:
-            var->type = ast::Types::INT;
-            break;
-        case TokenType::KEYWORD_FLOAT:
-            var->type = ast::Types::FLOAT;
-            break;
-        case TokenType::KEYWORD_BOOL:
-            var->type = ast::Types::BOOL;
-            break;
-        default:
-            add_error(err_unexpected_token("Variable type", t));
-            return nullptr;
-    }
-    t = consume();
     if (t.type != TokenType::IDENTIFIER) {
         add_error(err_unexpected_token("Variable name", t));
         return nullptr;
     }
     var->name = t.value;
+    if (var->type.is_array && peek().type != TokenType::OPERATOR_ASSIGN) {
+        add_error(err_unexpected_token("Array initializer", peek()));
+        return nullptr;
+    }
 
     if (peek(0).type == TokenType::OPERATOR_ASSIGN) {
         consume();
@@ -339,32 +350,25 @@ ast::Stmt* Parser::parse_expression_statement() {
 }
 
 ast::GlobalVarDecl* Parser::parse_global_var_decl() { 
+    auto loc = to_loc(peek().source);
+    auto type = parse_type();
+    if (!type) return nullptr;
+    auto var = m_arena.create<ast::GlobalVarDecl>(loc);
+    var->type = *type;
     Token t = consume();
-    auto* var = m_arena.create<ast::GlobalVarDecl>(to_loc(t.source));
-    switch (t.type) {
-        case TokenType::KEYWORD_INT:
-            var->type = ast::Types::INT;
-            break;
-        case TokenType::KEYWORD_FLOAT:
-            var->type = ast::Types::FLOAT;
-            break;
-        case TokenType::KEYWORD_BOOL:
-            var->type = ast::Types::BOOL;
-            break;
-        default:
-            add_error(err_unexpected_token("Variable type", t));
-            return nullptr;
-    }
-    t = consume();
     if (t.type != TokenType::IDENTIFIER) {
         add_error(err_unexpected_token("Variable name", t));
         return nullptr;
     }
     var->name = t.value;
+    if (var->type.is_array && peek().type != TokenType::OPERATOR_ASSIGN) {
+        add_error(err_unexpected_token("Array initializer", peek()));
+        return nullptr;
+    }
     if (peek(0).type == TokenType::SEMICOLON) {
         consume();
         var->val = nullptr;
-    } else if (t.type == TokenType::OPERATOR_ASSIGN) {
+    } else if (peek().type == TokenType::OPERATOR_ASSIGN) {
         consume();
         var->val = parse_expression(0);
         if (!var->val) return nullptr;
@@ -389,6 +393,18 @@ ast::Expr* Parser::parse_expression(int min_bp) {
     }
     while(true) {
         Token curr = peek();
+        if (curr.type == TokenType::LBRACKET && bp::kIndex >= min_bp) {
+            consume();
+            auto index = parse_expression(0);
+            if (!index) return nullptr;
+            if (peek().type != TokenType::RBRACKET) {
+                add_error(err_unexpected_token("]", peek()));
+                return nullptr;
+            }
+            consume();
+            lhs = m_arena.create<ast::ArrayIndexExpr>(to_loc(curr.source), lhs, index);
+            continue;
+        }
         auto bp = infix_binding_power(curr.type);
         if (!bp || bp->left < min_bp) break;
         consume();
@@ -396,6 +412,12 @@ ast::Expr* Parser::parse_expression(int min_bp) {
         if (!rhs) return nullptr;
         auto loc = to_loc(curr.source);
         switch (curr.type) {
+            case TokenType::OPERATOR_AND:
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::AND, lhs, rhs);
+                break;
+            case TokenType::OPERATOR_OR:
+                lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::OR, lhs, rhs);
+                break;
             case TokenType::OPERATOR_ADD:
                 m_logger->info("Parsed addition");
                 lhs = m_arena.create<ast::BinExpr>(loc, ast::Op::ADD, lhs, rhs);
@@ -430,9 +452,8 @@ ast::Expr* Parser::parse_expression(int min_bp) {
             case TokenType::OPERATOR_SUB_ASSIGN:
             case TokenType::OPERATOR_MUL_ASSIGN:
             case TokenType::OPERATOR_DIV_ASSIGN: {
-                auto* var = dynamic_cast<ast::VarRef*>(lhs);
-                if (!var) {
-                    add_error(err_unexpected_token("Variable", peek()));
+                if (!dynamic_cast<ast::VarRef*>(lhs) && !dynamic_cast<ast::ArrayIndexExpr*>(lhs)) {
+                    add_error(err_unexpected_token("Variable or array element", curr));
                     return nullptr;
                 }
                 ast::AssignOp assign_op;
@@ -453,7 +474,7 @@ ast::Expr* Parser::parse_expression(int min_bp) {
                         assign_op = ast::AssignOp::DIV_ASSIGN;
                         break;
                 }
-                lhs = m_arena.create<ast::AssignExpr>(loc, assign_op, var->name, rhs);
+                lhs = m_arena.create<ast::AssignExpr>(loc, assign_op, lhs, rhs);
                 m_logger->info("Parsed assign");
                 break;
             }
@@ -476,9 +497,36 @@ ast::Expr* Parser::parse_expression(int min_bp) {
     return lhs;
 }
 
+ast::Expr* Parser::parse_array_alloc(ast::Types element_type) {
+    auto t = consume();
+    if (peek().type != TokenType::LBRACKET) {
+        add_error(err_unexpected_token("[", peek()));
+        return nullptr;
+    }
+    consume();
+    auto length = peek();
+    size_t size=0;
+    if (length.type != TokenType::INT_LITERAL ||
+        std::from_chars(length.value.data(), length.value.data()+length.value.size(), size).ec != std::errc{} ||
+        size == 0) {
+        add_error(err_unexpected_token("Positive integer array length", length));
+        return nullptr;
+    }
+    consume();
+    if (peek().type != TokenType::RBRACKET) {
+        add_error(err_unexpected_token("]", peek()));
+        return nullptr;
+    }
+    consume();
+    return m_arena.create<ast::ArrayAllocExpr>(to_loc(t.source), element_type, size);
+}
+
 ast::Expr* Parser::parse_prefix() {
+    if (auto base = base_type(peek().type)) return parse_array_alloc(*base);
     Token t = consume();
     switch (t.type) {
+        case TokenType::STRING_LITERAL:
+            return m_arena.create<ast::StringLit>(to_loc(t.source), std::move(t.value));
         case TokenType::INT_LITERAL: {
             try {
                 int64_t v = std::stoll(t.value);
@@ -584,6 +632,10 @@ std::optional<BindingPower> Parser::infix_binding_power(TokenType type) {
         case TokenType::OPERATOR_MUL_ASSIGN:
         case TokenType::OPERATOR_DIV_ASSIGN:
             return BindingPower{bp::kAssign, bp::kAssign};
+        case TokenType::OPERATOR_OR:
+            return BindingPower{bp::kLogicalOR, bp::kLogicalOR+1};
+        case TokenType::OPERATOR_AND:
+            return BindingPower{bp::kLogicalAND, bp::kLogicalAND+1};
         // Left-associative equality
         case TokenType::OPERATOR_EQUAL:
         case TokenType::OPERATOR_NOT_EQUAL:

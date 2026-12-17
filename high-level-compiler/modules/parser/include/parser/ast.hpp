@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace parser::ast {
@@ -18,6 +19,8 @@ enum class Op {
     DIV,
     EQUAL,
     NOT_EQUAL,
+    AND,
+    OR,
     // Unary
     NEG,
     NOT,
@@ -33,7 +36,15 @@ enum class Types {
     INT,
     FLOAT,
     BOOL,
+    STRING,
     VOID
+};
+
+struct Type {
+    Type(Types base_=Types::UNRESOLVED, bool is_array_=false): base(base_), is_array(is_array_) {}
+    Types base;
+    bool is_array;
+    bool operator==(const Type&) const = default;
 };
 
 struct Node {
@@ -43,7 +54,7 @@ struct Node {
 };
 struct Expr : Node {
     explicit Expr(Location loc_): Node(loc_) {}
-    Types type = Types::UNRESOLVED;
+    Type type = Types::UNRESOLVED;
 };
 struct Stmt : Node {
     explicit Stmt(Location loc_): Node(loc_) {}
@@ -68,6 +79,24 @@ struct FloatLit : Expr {
 struct BoolLit : Expr {
     BoolLit(Location loc_, bool val_): Expr(loc_), val(val_)  {}
     bool val;
+};
+
+struct StringLit : Expr {
+    StringLit(Location loc_, std::string val_): Expr(loc_), val(std::move(val_)) {}
+    std::string val;
+};
+
+struct ArrayAllocExpr : Expr {
+    ArrayAllocExpr(Location loc_, Types element_type_, size_t size_)
+        : Expr(loc_), element_type(element_type_), size(size_) {}
+    Types element_type;
+    size_t size;
+};
+
+struct ArrayIndexExpr : Expr {
+    ArrayIndexExpr(Location loc_, Expr* array_, Expr* index_): Expr(loc_), array(array_), index(index_) {}
+    Expr* array;
+    Expr* index;
 };
 
 struct BinExpr : Expr {
@@ -104,32 +133,40 @@ enum class AssignOp {
 };
 
 struct AssignExpr: Expr {
-    AssignExpr(Location loc_, AssignOp op_, std::string name_, Expr* value_): Expr(loc_), op(op_), name(name_), value(value_) {}
+    AssignExpr(Location loc_, AssignOp op_, Expr* lhs_, Expr* value_): Expr(loc_), op(op_), lhs(lhs_), value(value_) {}
     AssignOp op;
-    std::string name;
-    Expr* value;
+    Expr* lhs=nullptr;
+    Expr* value = nullptr;
 };
 
 // =====================================
 // Stmt
 // =====================================
 
+struct BreakStmt : Stmt {
+    explicit BreakStmt(Location loc_): Stmt(loc_) {}
+};
+
+struct ContinueStmt : Stmt {
+    explicit ContinueStmt(Location loc_): Stmt(loc_) {}
+};
+
 struct ReturnStmt : Stmt {
     ReturnStmt(Location loc_): Stmt(loc_) {}
     // no type field, because expression already holds type
-    Expr* val; // nullptr - for "return;"
+    Expr* val = nullptr; // nullptr - for "return;"
 };
 
 struct LocalVarDecl: Stmt {
     LocalVarDecl(Location loc_): Stmt(loc_) {}
     std::string name;
-    Types type;
-    Expr* val;
+    Type type;
+    Expr* val = nullptr;
 };
 
 struct Block : Stmt {
     explicit Block(Location loc_): Stmt(loc_) {}
-    std::vector<Node*> content;
+    std::vector<Stmt*> content;
 };
 
 struct IfStmt : Stmt {
@@ -156,14 +193,14 @@ struct ExprStmt : Stmt {
 struct FuncArgs {
     Location loc;
     std::string name;
-    Types type;
+    Type type;
 };
 
 struct GlobalVarDecl : Decl {
     GlobalVarDecl(Location loc_): Decl(loc_) {}; 
-    GlobalVarDecl(Location loc_, std::string name_, Types type_, Expr* val_): Decl(loc_), name(name_), type(type_), val(val_) {}
+    GlobalVarDecl(Location loc_, std::string name_, Type type_, Expr* val_): Decl(loc_), name(name_), type(type_), val(val_) {}
     std::string name;
-    Types type;
+    Type type;
     Expr* val=nullptr;
 };
 
@@ -171,7 +208,7 @@ struct FuncDecl : Decl {
     FuncDecl(Location loc_): Decl(loc_) {}
     std::string name;
     std::vector<FuncArgs> args;
-    Types return_type;
+    Type return_type;
     Block* content=nullptr; // nullptr - function is declaration
 };
 
