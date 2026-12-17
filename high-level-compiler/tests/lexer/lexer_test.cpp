@@ -88,10 +88,10 @@ TEST_CASE("Tokenizer all operators", "[lexer]") {
         {.type=TokenType::OPERATOR_NOT, .value="!", .source={}},
         {.type=TokenType::INT_LITERAL, .value="1", .source={}},
 
-        {.type=TokenType::OPERATOR_NEG, .value="-", .source={}},
+        {.type=TokenType::OPERATOR_SUB, .value="-", .source={}},
         {.type=TokenType::IDENTIFIER, .value="a", .source={}},
 
-        {.type=TokenType::OPERATOR_NEG, .value="-", .source={}},
+        {.type=TokenType::OPERATOR_SUB, .value="-", .source={}},
         {.type=TokenType::INT_LITERAL, .value="1", .source={}},
 
         {.type=TokenType::OPERATOR_MORE, .value="<", .source={}},
@@ -110,4 +110,44 @@ TEST_CASE("Tokenizer all operators", "[lexer]") {
         REQUIRE((*res)[i].type == want[i].type);
         REQUIRE((*res)[i].value == want[i].value);
     }
+}
+
+TEST_CASE("Array assignment and loop keywords", "[lexer]") {
+    using namespace lexer;
+    Tokenizer tokenizer;
+    auto res = tokenizer.tokenize("int[] a=int[100]; a[10]=10; break; continue; len print");
+    REQUIRE(res.has_value());
+    std::vector<TokenType> expected = {
+        TokenType::KEYWORD_INT, TokenType::LBRACKET, TokenType::RBRACKET,
+        TokenType::IDENTIFIER, TokenType::OPERATOR_ASSIGN, TokenType::KEYWORD_INT,
+        TokenType::LBRACKET, TokenType::INT_LITERAL, TokenType::RBRACKET, TokenType::SEMICOLON,
+        TokenType::IDENTIFIER, TokenType::LBRACKET, TokenType::INT_LITERAL, TokenType::RBRACKET,
+        TokenType::OPERATOR_ASSIGN, TokenType::INT_LITERAL, TokenType::SEMICOLON,
+        TokenType::KEYWORD_BREAK, TokenType::SEMICOLON, TokenType::KEYWORD_CONTINUE,
+        TokenType::SEMICOLON, TokenType::IDENTIFIER, TokenType::IDENTIFIER,
+        TokenType::EndOfFile
+    };
+    REQUIRE(res->size() == expected.size());
+    for (size_t i=0; i<expected.size(); ++i) REQUIRE(res->at(i).type == expected[i]);
+}
+
+TEST_CASE("String literals", "[lexer]") {
+    using namespace lexer;
+    Tokenizer tokenizer;
+    auto res = tokenizer.tokenize(R"(string s="a b\n\t\r\"\\\0c"; "")");
+    REQUIRE(res.has_value());
+    REQUIRE(res->at(0).type == TokenType::KEYWORD_STRING);
+    REQUIRE(res->at(3).type == TokenType::STRING_LITERAL);
+    REQUIRE(res->at(3).value == std::string("a b\n\t\r\"\\\0c", 10));
+    REQUIRE(res->at(3).source.column == 10);
+    REQUIRE(res->at(5).value.empty());
+
+    for (auto text : {"\"abc", "\"abc\\", "\"abc\n\""}) {
+        res = tokenizer.tokenize(text);
+        REQUIRE_FALSE(res.has_value());
+        REQUIRE(res.error() == TokenizerEC::UNCLOSED_QUOTATION);
+    }
+    res = tokenizer.tokenize(R"("\q")");
+    REQUIRE_FALSE(res.has_value());
+    REQUIRE(res.error() == TokenizerEC::INVALID_ESCAPE);
 }

@@ -18,17 +18,22 @@ enum class TokenType {
     INT_LITERAL,
     FLOAT_LITERAL,
 
+    STRING_LITERAL, 
+
     KEYWORD_TRUE,
     KEYWORD_FALSE,
 
     KEYWORD_INT,
     KEYWORD_FLOAT,
+    KEYWORD_STRING,
     KEYWORD_BOOL,
     KEYWORD_FN,
     KEYWORD_VOID,
     KEYWORD_RETURN,
 
     KEYWORD_WHILE,
+    KEYWORD_BREAK,
+    KEYWORD_CONTINUE, 
     KEYWORD_IF,
     KEYWORD_ELSE,
     KEYWORD_ELIF,
@@ -39,7 +44,6 @@ enum class TokenType {
     OPERATOR_MUL, 
     OPERATOR_ASSIGN, // = 
 
-    OPERATOR_NEG,
     OPERATOR_NOT,
 
     OPERATOR_ADD_ASSIGN, // +=
@@ -59,6 +63,7 @@ enum class TokenType {
 
     LPAREN, RPAREN, // ( )
     LBRACE, RBRACE, // { }
+    LBRACKET, RBRACKET, // [ ]
     SEMICOLON, // ;
     COMMA // ,
 };

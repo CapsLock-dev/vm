@@ -47,6 +47,11 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize(std::string t
                 tokens.emplace_back(Token{.type=TokenType::IDENTIFIER, .value=std::string(token), .source=get_source()});
             }
 
+        } else if (curr == '"') {
+            auto tok = parse_string_literal();
+            if (!tok) return std::unexpected(tok.error());
+            tokens.push_back(std::move(*tok));
+
         } else if (std::isdigit(curr)) {
             uint64_t start = m_curr;
             TokenType type = TokenType::INT_LITERAL;
@@ -79,6 +84,39 @@ std::expected<std::vector<Token>, TokenizerEC> Tokenizer::tokenize(std::string t
     return tokens;
 }
 
+std::expected<Token, TokenizerEC> Tokenizer::parse_string_literal() noexcept {
+    auto source = get_source();
+    std::string value;
+    next();
+    while (peek() && *peek() != '\n' && *peek() != '\r') {
+        char c = *peek();
+        next();
+        if (c == '"') {
+            return Token{TokenType::STRING_LITERAL, std::move(value), source};
+        }
+        if (c != '\\') {
+            value += c;
+            continue;
+        }
+
+        if (!peek() || *peek() == '\n' || *peek() == '\r') break;
+        switch (*peek()) {
+            case 'n': value += '\n'; break;
+            case 'r': value += '\r'; break;
+            case 't': value += '\t'; break;
+            case '0': value += '\0'; break;
+            case '"': value += '"'; break;
+            case '\\': value += '\\'; break;
+            default:
+                m_logger->error("[Tokenizer] Invalid escape at {}:{}", m_line, m_col);
+                return std::unexpected(TokenizerEC::INVALID_ESCAPE);
+        }
+        next();
+    }
+    m_logger->error("[Tokenizer] Unclosed string at {}:{}", source.line, source.column);
+    return std::unexpected(TokenizerEC::UNCLOSED_QUOTATION);
+}
+
 std::optional<char> Tokenizer::peek(unsigned int offset) const noexcept {
     if (m_curr+offset >= m_text.length()) return std::nullopt;
     return m_text[m_curr+offset];
@@ -99,13 +137,7 @@ void Tokenizer::next(unsigned int shift) noexcept {
 
 std::optional<Token> Tokenizer::parse_token_char() noexcept {
     std::string_view view{m_text};
-    if ((*peek(0) == '!' || *peek(0) == '-') && peek(1) && valid_id_symbol(*peek(1))) {
-        TokenType type = *peek(0) == '!' ? TokenType::OPERATOR_NOT : TokenType::OPERATOR_NEG;
-        view = view.substr(m_curr, 1);
-        next(1);
-        return Token{.type=type, .value=std::string(view), .source=get_source()};
-    }
-    if ((peek(0) && peek(1) && ((*peek(0) == '&' && *peek(1) == '&') || (*peek(0) == '|' && *peek(1) == '|'))) || (peek(1) && *peek(1) == '=')) {
+    if (peek(1) && m_token_chars.contains(view.substr(m_curr, 2))) {
         view = view.substr(m_curr, 2);
         next(2);
     } else {

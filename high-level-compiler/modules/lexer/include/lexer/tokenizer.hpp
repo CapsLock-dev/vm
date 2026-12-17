@@ -12,6 +12,7 @@ namespace lexer {
 enum class TokenizerEC {
     UNDEFINED_TOKEN,
     INTERNAL_ERROR,
+    INVALID_ESCAPE,
     UNCLOSED_QUOTATION,
 };
 
@@ -24,6 +25,8 @@ private:
     void next(unsigned int shift=1) noexcept;
     std::optional<char> peek(unsigned int offset=0) const noexcept;
     std::optional<Token> parse_token_char() noexcept;
+
+    std::expected<Token, TokenizerEC> parse_string_literal() noexcept;
 
     bool is_space(char c) const noexcept;
     bool valid_id_symbol(char c) const noexcept;
@@ -66,10 +69,15 @@ private:
         {")", TokenType::RPAREN},
         {"{", TokenType::LBRACE},
         {"}", TokenType::RBRACE},
+        {"[", TokenType::LBRACKET},
+        {"]", TokenType::RBRACKET},
         {",", TokenType::COMMA}
     };
 
     inline static const std::unordered_map<std::string_view, TokenType> m_keywords = {
+        {"string", TokenType::KEYWORD_STRING},
+        {"break", TokenType::KEYWORD_BREAK},
+        {"continue", TokenType::KEYWORD_CONTINUE},
         {"int", TokenType::KEYWORD_INT},
         {"float", TokenType::KEYWORD_FLOAT},
         {"bool", TokenType::KEYWORD_BOOL},
