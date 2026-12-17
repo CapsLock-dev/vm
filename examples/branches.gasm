@@ -1,0 +1,18 @@
+start:
+    load_i r1, 3
+    load_i r2, 5
+    cmp_lt_i r3, r1, r2
+    jz r3, not_less
+    print_i r1
+    jmp end
+
+not_less:
+    print_i r2
+
+end:
+    load_i r4, 0
+    jnz r4, done
+    print_i r4
+
+done:
+    halt

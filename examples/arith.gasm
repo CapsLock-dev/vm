@@ -1,0 +1,13 @@
+start:
+    nop
+    load_i r1, 7
+    load_i r2, 5
+    add_i r0, r1, r2
+    print_i r0
+    sub_i r0, r1, r2
+    print_i r0
+    mul_i r0, r1, r2
+    print_i r0
+    div_i r0, r1, r2
+    print_i r0
+    halt

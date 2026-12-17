@@ -1,0 +1,17 @@
+start:
+    load_addr r1, greeting
+    print_str r1
+
+    load_addr r2, letters
+    load_i r3, 1
+    data_get r4, r2, r3
+    print_i r4
+
+    load_addr r5, greeting_copy
+    print_str r5
+
+    halt
+
+greeting:      .string "hello, gm"
+greeting_copy: .string "hello, gm"
+letters:       .string "abc"
