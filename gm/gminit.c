@@ -8,6 +8,10 @@
 
 bool vm_init(Vm *vm, size_t mem_size, size_t stack_size) {
     if (!vm) return false;
+    if (mem_size > UINT32_MAX) {
+        LOG_ERROR("Memory size must not exceed %u bytes", UINT32_MAX);
+        return false;
+    }
     if (stack_size < GM_STACK_MIN) {
         LOG_ERROR("Stack size must be greater than %d bytes", GM_STACK_MIN);
         return false;
@@ -34,10 +38,16 @@ bool vm_init(Vm *vm, size_t mem_size, size_t stack_size) {
     vm->mem_size   = mem_size;
     vm->stack_top  = mem_size;
     vm->stack_base = mem_size - stack_size;
-    vm->regs[RSP].u = vm->stack_top;
-    vm->regs[RBP].u = vm->stack_top;
+
+    vm->regs[RSP] = vm->stack_top;
+    vm->regs[RBP] = vm->stack_top;
     vm->ip = 0;
     vm->status = VM_RUNNING;
+    
+    vm->heap_from_start = 0;
+    vm->heap_to_end = vm->stack_base;
+    vm->heap_to_start = (vm->heap_to_end - vm->heap_from_start) / 2;
+    vm->heap_from_end = vm->heap_to_start;
     return true;
 }
 
@@ -84,35 +94,44 @@ uint8_t *load_program_from_file(Vm *vm, const char *input_file_path) {
         free(code);
         return NULL;
     }
-    if (memcmp(code, GM_MAGIC, sizeof(GM_MAGIC)) == 0) {
-        uint32_t version = gm_get_u32(code + 4);
-        if (version != GM_FORMAT_VERSION) {
-            LOG_ERROR("Unsupported .gm version %u (expected %u)",
-                      version, GM_FORMAT_VERSION);
-            free(code);
-            return NULL;
-        }
-
-        uint64_t entry = gm_get_u64(code + 8);
-        uint64_t code_len = gm_get_u64(code + 16);
-        size_t payload_size = file_size - GM_HEADER_SIZE;
-
-        if (code_len != (uint64_t)payload_size) {
-            LOG_ERROR("Invalid code length in header: header=%" PRIu64
-                      ", file=%zu", code_len, payload_size);
-            free(code);
-            return NULL;
-        }
-        if (code_len == 0 || entry >= code_len) {
-            LOG_ERROR("Invalid entry point: entry=%" PRIu64
-                      ", code_len=%" PRIu64, entry, code_len);
-            free(code);
-            return NULL;
-        }
-        vm->code = code + GM_HEADER_SIZE;
-        vm->code_len = (size_t)code_len;
-        vm->ip = (size_t)entry;
+    if (memcmp(code, GM_MAGIC, sizeof(GM_MAGIC)) != 0) {
+        LOG_ERROR("Bad magic in file `%s`", input_file_path);
+        free(code);
+        return NULL;
     }
+
+    uint32_t version = gm_get_u32(code + 4);
+    if (version != GM_FORMAT_VERSION) {
+        LOG_ERROR("Unsupported .gm version %u (expected %u)",
+                  version, GM_FORMAT_VERSION);
+        free(code);
+        return NULL;
+    }
+
+    uint64_t entry = gm_get_u64(code + 8);
+    uint64_t code_len = gm_get_u64(code + 16);
+    uint64_t data_len = gm_get_u64(code + 24);
+    uint64_t payload_size = (uint64_t)(file_size - GM_HEADER_SIZE);
+
+    if (code_len > payload_size || data_len != payload_size - code_len) {
+        LOG_ERROR("Invalid section lengths in header: code=%" PRIu64
+                  ", data=%" PRIu64 ", payload=%" PRIu64,
+                  code_len, data_len, payload_size);
+        free(code);
+        return NULL;
+    }
+    if (code_len == 0 || entry >= code_len) {
+        LOG_ERROR("Invalid entry point: entry=%" PRIu64
+                  ", code_len=%" PRIu64, entry, code_len);
+        free(code);
+        return NULL;
+    }
+
+    vm->code = code + GM_HEADER_SIZE;
+    vm->code_len = (size_t)code_len;
+    vm->data = code + GM_HEADER_SIZE + code_len;
+    vm->data_len = (size_t)data_len;
+    vm->ip = (size_t)entry;
     return code;
 }
 

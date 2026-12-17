@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define GM_HEADER_SIZE    24
+#define GM_HEADER_SIZE    32
 #define GM_FORMAT_VERSION 1
 
 static const uint8_t GM_MAGIC[4] = {'G', 'M', 0, 0};
@@ -41,13 +41,15 @@ static inline void gm_put_u64(uint8_t *p, uint64_t value) {
     }
 }
 
-static inline bool gm_write_header(FILE *out, uint64_t entry, uint64_t code_len) {
+static inline bool gm_write_header(FILE *out, uint64_t entry,
+                                   uint64_t code_len, uint64_t data_len) {
     uint8_t header[GM_HEADER_SIZE] = {0};
-    memcpy(header, GM_MAGIC, sizeof GM_MAGIC);
-    gm_put_u32(header + 4, GM_FORMAT_VERSION);
-    gm_put_u64(header + 8, entry);
+    memcpy(header, GM_MAGIC, sizeof(GM_MAGIC));
+    gm_put_u32(header + 4,  GM_FORMAT_VERSION);
+    gm_put_u64(header + 8,  entry);
     gm_put_u64(header + 16, code_len);
-    return fwrite(header, 1, sizeof header, out) == sizeof header;
+    gm_put_u64(header + 24, data_len);
+    return fwrite(header, 1, sizeof(header), out) == sizeof(header);
 }
 
 #endif // FORMAT_H

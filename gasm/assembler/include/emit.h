@@ -7,9 +7,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
-#include "assembler.h"
-#include "opcodes.h"
+#include "operand.h"
+#include "instr.h"
 
 static inline bool write_u8(FILE *out, uint8_t value) {
     return fputc(value, out) != EOF;
@@ -41,6 +40,7 @@ static inline bool emit_operand(FILE *out, char sig, const Operand *op) {
         }
 
         case 'l':
+        case 'a':
             if (op->kind != OPERAND_INT) return false;
             return write_u64(out, (uint64_t)op->as.i);
 
