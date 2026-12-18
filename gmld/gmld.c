@@ -66,6 +66,13 @@ int main()
 	st.entries_count=0;
 	st.length=0;
 	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
+
+	st.sname=strmkdyn(".reloctab_test");
+	st.stype=GMLD_RELOCTAB;
+	st.data.relocations=NULL;
+	st.entries_count=0;
+	st.length=0;
+	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
 	
 	sm.name=strmkdyn("a_symbol_1");
 	if(!gmld_mark_symbol(deepparsed.sections+2, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
@@ -76,9 +83,30 @@ int main()
 	if(!gmld_mark_symbol(deepparsed.sections+4, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
 	sm.name=strmkdyn("b_symbol_1");
 	if(!gmld_mark_symbol(deepparsed.sections+4, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	sm.name=strmkdyn("b_symbol_3");
+	if(!gmld_mark_symbol(deepparsed.sections+4, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	sm.name=strmkdyn("b_symbol_4");
+	if(!gmld_mark_symbol(deepparsed.sections+4, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+
+	GmRelocation rl=
+	{
+		.reqs=GMLD_FUNCTION,
+		.offset=231,
+		.requested_symbol=strmkdyn("a_relocation_1"),
+		.target=NULL
+	};
+	if(!gmld_mark_relocation(deepparsed.sections+5, deepparsed.sections+2, &rl)) return 4;
+	rl.requested_symbol=strmkdyn("a_relocation_2");
+	if(!gmld_mark_relocation(deepparsed.sections+5, deepparsed.sections+2, &rl)) return 4;
+	rl.requested_symbol=strmkdyn("a_relocation_3");
+	if(!gmld_mark_relocation(deepparsed.sections+5, deepparsed.sections+2, &rl)) return 4;
+
 
 	if(!gmld_strip_section(&deepparsed, 3)) return 2;
+	if(!gmld_unmark_symbol(deepparsed.sections+3, 2)) return 3;
+	if(!gmld_unmark_relocation(deepparsed.sections+4, 1)) return 3;
 
+	if(!gmld_strip_section_by_name(&deepparsed, ".symtab3")) return 2;
 
 	//free(prog); free(prog2); gmld_dealloc_gmfile(&deepparsed); return 0;
 	parsed=deepparsed.sections;

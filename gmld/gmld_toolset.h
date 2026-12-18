@@ -91,12 +91,19 @@ uint8_t* gmld_collect_file(const GmFile* source, size_t*ressize);
 
 bool gmld_add_section(GmFile* target, const GmSection*section); //file gets modified
 bool gmld_strip_section(GmFile* target, size_t id); //frees the contents of the section
+bool gmld_strip_section_by_name(GmFile* target, const char*name); //removes first match
 
 bool gmld_mark_symbol(GmSection* symtab, const GmSection*target, const GmSymbol*symbol);
 bool gmld_mark_relocation(GmSection* reloctab, const GmSection*target, const GmRelocation*reloc);
 
+bool gmld_unmark_symbol(GmSection*symtab, size_t id);
+bool gmld_unmark_relocation(GmSection*reloctab, size_t id);
+bool gmld_unmark_symbol_by_name(GmSection*symtab, const char*tname);
+
 bool gmld_relocate(GmRelocation*target, const GmSymbol*source);
-bool gmld_resolve_what_possible(GmFile*file1, GmFile*file2);
+
+bool gmld_resolve_from_self(GmFile*file);
+bool gmld_resolve_from_other(GmFile*file1, GmFile*file2);
 
 bool gmld_dynamic_link(GmFile*target, const GmFile*library); //distant future
 

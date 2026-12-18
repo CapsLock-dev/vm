@@ -699,6 +699,17 @@ bool gmld_strip_section(GmFile*target, size_t id)
 	return true;
 }
 
+bool gmld_strip_section_by_name(GmFile*target, const char*name)
+{
+	for(size_t i=0; i<target->seccount; i++)
+		if(!strcmp(target->sections[i].sname, name))
+		{
+			return gmld_strip_section(target, i);
+		}
+	LOG_ERROR("no section \"%s\" found", name);
+	return false;
+}
+
 bool gmld_mark_symbol(GmSection*symtab, const GmSection*target, const GmSymbol*symbol)
 {
 	if(!(symtab->stype==GMLD_SYMTAB)) 
@@ -751,7 +762,85 @@ bool gmld_mark_relocation(GmSection * reloctab, const GmSection* target, const G
 	reloctab->data.relocations=rl;
 	reloctab->entries_count++;
 	return true;
+}
 
+bool gmld_unmark_symbol(GmSection*symtab, size_t id)
+{
+	if(symtab->stype!=GMLD_SYMTAB)
+	{
+		LOG_ERROR("wrong section type");
+		return false;
+	}
+	if(symtab->length)
+	{
+		LOG_ERROR("processing unparsed symtab section");
+		LOG_INFO("section \"%s\"", symtab->sname);
+		return false;
+	}
+	if(id>=symtab->entries_count)
+	{
+		LOG_ERROR("id is OOB");
+		LOG_INFO("%zu >= %zu", id, symtab->entries_count);
+		return false;
+	}
+	GmSymbol*replacement=malloc(sizeof(GmSymbol)*(symtab->entries_count-1));
+	memcpy(replacement, symtab->data.symbols, sizeof(GmSymbol)*id);
+	memcpy(replacement+id, symtab->data.symbols+id+1, sizeof(GmSymbol)*(symtab->entries_count-id-1));
+	free(symtab->data.symbols[id].name);
+	free(symtab->data.symbols);
+	symtab->data.symbols=replacement;
+	symtab->entries_count--;
+	return true;
+}
+
+bool gmld_unmark_relocation(GmSection*reloctab, size_t id)
+{
+	if(reloctab->stype!=GMLD_RELOCTAB)
+	{
+		LOG_ERROR("wrong section type");
+		return false;
+	}
+	if(reloctab->length)
+	{
+		LOG_ERROR("processing unparsed reloctab section");
+		LOG_INFO("section \"%s\"", reloctab->sname);
+		return false;
+	}
+	if(id>=reloctab->entries_count)
+	{
+		LOG_ERROR("id is OOB");
+		LOG_INFO("%zu >= %zu", id, reloctab->entries_count);
+		return false;
+	}
+	GmRelocation*replacement=malloc(sizeof(GmRelocation)*(reloctab->entries_count-1));
+	memcpy(replacement, reloctab->data.relocations, sizeof(GmRelocation)*id);
+	memcpy(replacement+id, reloctab->data.relocations+id+1, sizeof(GmRelocation)*(reloctab->entries_count-id-1));
+	free(reloctab->data.relocations[id].requested_symbol);
+	free(reloctab->data.relocations);
+	reloctab->data.relocations=replacement;
+	reloctab->entries_count--;
+	return true;
+}
+
+bool gmld_unmark_symbol_by_name(GmSection*symtab, const char*tname)
+{
+	if(symtab->stype!=GMLD_SYMTAB)
+	{
+		LOG_ERROR("wrong section type");
+		return false;
+	}
+	if(symtab->length)
+	{
+		LOG_ERROR("processing unparsed symtab section");
+		LOG_INFO("section \"%s\"", symtab->sname);
+		return false;
+	}
+	for(size_t i=0; i<symtab->entries_count; i++)
+		if(!strcmp(symtab->data.symbols[i].name, tname))
+			return gmld_unmark_symbol(symtab, i);
+	LOG_ERROR("no symbol present under given name");
+	LOG_INFO("\"%s\" not found in \"%s\"", tname, symtab->sname);
+	return false;
 }
 
 void gmld_dealloc_gmfile(GmFile*target)
@@ -773,7 +862,7 @@ void gmld_dealloc_gmfile(GmFile*target)
 			{
 				if(target->sections[i].length) break;
 				for(size_t ii=0; ii<sc->entries_count; ii++)
-					free(sc->data.relocations[i].requested_symbol);
+					free(sc->data.relocations[ii].requested_symbol);
 				free(sc->data.relocations);
 				break;
 			}
