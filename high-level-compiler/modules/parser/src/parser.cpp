@@ -368,7 +368,7 @@ ast::GlobalVarDecl* Parser::parse_global_var_decl(bool is_external) {
         return nullptr;
     }
     var->name = t.value;
-    if (var->type.is_array && peek().type != TokenType::OPERATOR_ASSIGN) {
+    if (!is_external && var->type.is_array && peek().type != TokenType::OPERATOR_ASSIGN) {
         add_error(err_unexpected_token("Array initializer", peek()));
         return nullptr;
     }
