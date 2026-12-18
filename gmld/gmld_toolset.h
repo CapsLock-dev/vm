@@ -95,7 +95,8 @@ bool gmld_strip_section(GmFile* target, size_t id); //frees the contents of the 
 bool gmld_mark_symbol(GmSection* symtab, const GmSection*target, const GmSymbol*symbol);
 bool gmld_mark_relocation(GmSection* reloctab, const GmSection*target, const GmRelocation*reloc);
 
-bool gmld_relocate(GmRelocation*target, GmFile*file);
+bool gmld_relocate(GmRelocation*target, const GmSymbol*source);
+bool gmld_resolve_what_possible(GmFile*file1, GmFile*file2);
 
 bool gmld_dynamic_link(GmFile*target, const GmFile*library); //distant future
 

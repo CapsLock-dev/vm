@@ -784,3 +784,121 @@ void gmld_dealloc_gmfile(GmFile*target)
 	free(target->sections);
 	return; //
 }
+
+bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
+{
+	switch(reloc->target->stype)
+	{
+		case(GMLD_RELOCTAB):
+		case(GMLD_SYMTAB):
+		{
+			if(reloc->target->length) break; //ok-ish
+			LOG_ERROR("relocating inside table-type section");
+			LOG_INFO("section \"%s\"", reloc->target->sname);
+			return false;
+		}
+		default: break;
+	}
+	if(!source->stype)
+	{
+		LOG_ERROR("can not relocate with an undefined symbol");
+		LOG_INFO("relocating for symbol \"%s\" - undefined", source->name);
+		return false;
+	}
+	if(strcmp(reloc->requested_symbol, source->name))
+	{
+		LOG_ERROR("invalid relocation requested");
+		LOG_INFO("\"%s\" requested, got \"%s\"", reloc->requested_symbol, source->name);
+		return false;
+	}
+	uint8_t*tbuffer=NULL;
+	size_t tbl=0;
+	switch(source->target->stype)
+	{
+		case(GMLD_RELOCTAB):
+		case(GMLD_SYMTAB):
+		{
+			LOG_INFO("symbol refers to a table-type seciton \"%s\" that may change after relocations", source->target->sname);
+			if(!source->ssem) //function relocation
+				LOG_ERROR("table-like section can not contain function text");
+			LOG_INFO("instantiating current version into byte-sequence");
+			if(!(tbuffer=gmld_make_raw(source->target, &tbl)))
+			{
+				LOG_ERROR("could not instantiate");
+				return false;
+			}
+			//relocating in a raw-byte section
+			uint8_t*pptr=reloc->target->data.raw+reloc->offset, *rptr=tbuffer+source->offset;
+			for(size_t i=0; i<source->size; i++)
+			{
+				if(rptr-tbuffer>=tbl)
+				{
+					LOG_ERROR("went OOB after instantiating");
+					LOG_INFO("read %zu bytes from temporary buffer", i);
+					LOG_INFO("relocation area has been altered!");
+					free(tbuffer);
+					return false;
+				}
+				if(pptr-reloc->target->data.raw>=reloc->target->length)
+				{
+					LOG_ERROR("went OOB in relocation area");
+					LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+					LOG_INFO("relocation area has been altered!");
+					free(tbuffer);
+					return false;
+				}
+				(*pptr)=(*rptr);
+				pptr++;
+				rptr++;
+			}
+			free(tbuffer);
+			return true;
+		}
+		default:
+		{
+			if(source->ssem) //relocating data
+			{
+				uint8_t*pptr=reloc->target->data.raw+reloc->offset, *rptr=source->target->data.raw+source->offset;
+				for(size_t i=0; i<source->size; i++)
+				{
+					if(rptr-source->target->data.raw>=source->target->length)
+					{
+						LOG_ERROR("went OOB when reading symbol data bytes");
+						LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", rptr-source->target->data.raw, source->target->sname, i);
+						LOG_INFO("relocation area has been altered!");
+						return false;
+					}
+					if(pptr-reloc->target->data.raw>=reloc->target->length)
+					{
+						LOG_ERROR("went OOB in relocation area");
+						LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+						LOG_INFO("relocation area has been altered!");
+						return false;
+					}
+					(*pptr)=(*rptr);
+					pptr++;
+					rptr++;
+				}
+			}else
+			{
+				uint64_t faddr=source->offset;
+				memcpy((uint16_t*)&faddr+3, &(source->target->infile_index), sizeof(uint16_t)); //unholy
+				uint8_t*pptr=reloc->target->data.raw+reloc->offset, *rptr=(void*)&faddr;
+				for(size_t i=0; i<sizeof(uint64_t); i++)
+				{
+					if(pptr-reloc->target->data.raw>=reloc->target->length)
+					{
+						LOG_ERROR("went OOB in relocation area");
+						LOG_INFO("%zu bytes inside \"%s\", %zu/8 bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+						LOG_INFO("relocation area has been altered!");
+						return false;
+					}
+					(*pptr)=(*rptr);
+					pptr++;
+					rptr++;
+				}
+			}
+			return true;
+		}
+	}
+}
