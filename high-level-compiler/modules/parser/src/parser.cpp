@@ -3,6 +3,7 @@
 #include "core/null_logger.hpp"
 #include <charconv>
 #include <string>
+#include <stdexcept>
 
 namespace parser {
 
@@ -235,6 +236,16 @@ ast::Stmt* Parser::parse_statement() {
     }
 }
 
+ast::Expr* Parser::default_initializer(ast::Types type, ast::Location loc) {
+    switch (type) {
+        case ast::Types::INT: return m_arena.create<ast::IntLit>(loc, 0);
+        case ast::Types::FLOAT: return m_arena.create<ast::FloatLit>(loc, 0.0);
+        case ast::Types::BOOL: return m_arena.create<ast::BoolLit>(loc, false);
+        case ast::Types::STRING: return m_arena.create<ast::StringLit>(loc, "");
+        default: throw std::logic_error("Invalid type for default initializer");
+    }
+}
+
 ast::LocalVarDecl* Parser::parse_local_var_decl() {
     auto loc = to_loc(peek().source);
     auto type = parse_type();
@@ -258,6 +269,8 @@ ast::LocalVarDecl* Parser::parse_local_var_decl() {
         if (!var->val) {
             return nullptr;
         }
+    } else if (peek().type == TokenType::SEMICOLON) {
+        var->val = default_initializer(var->type.base, loc);
     }
     if (peek(0).type != TokenType::SEMICOLON) {
         add_error(err_unexpected_token(";", peek()));
@@ -374,7 +387,7 @@ ast::GlobalVarDecl* Parser::parse_global_var_decl(bool is_external) {
     }
     if (peek(0).type == TokenType::SEMICOLON) {
         consume();
-        var->val = nullptr;
+        if (!is_external) var->val = default_initializer(var->type.base, loc);
     } else if (peek().type == TokenType::OPERATOR_ASSIGN) {
         consume();
         var->val = parse_expression(0);

@@ -158,3 +158,48 @@ TEST_CASE("Extern parsing", "[parser]") {
     REQUIRE(tokens);
     REQUIRE(p.parse(std::move(*tokens)));
 }
+
+//AI
+TEST_CASE("Default initializers for global and local scalars", "[parser]") {
+    using namespace parser::ast;
+    lexer::Tokenizer tokenizer;
+    auto tokens = tokenizer.tokenize(R"(
+        int a; float b; bool c; string d;
+        extern string imported;
+        fn void f() { int i; float j; bool k; string s; int n = 42; }
+    )");
+    REQUIRE(tokens);
+    parser::ArenaAllocator arena{1000};
+    parser::Parser p{arena};
+    auto prog = p.parse(std::move(*tokens));
+    REQUIRE(prog);
+
+    auto imported = dynamic_cast<GlobalVarDecl*>(prog->decls.at(4));
+    REQUIRE(imported);
+    REQUIRE_FALSE(imported->val);
+    auto func = dynamic_cast<FuncDecl*>(prog->decls.at(5));
+    REQUIRE(func);
+    REQUIRE(func->content);
+
+    auto check_defaults = [](Expr* a, Expr* b, Expr* c, Expr* d) {
+        REQUIRE(dynamic_cast<IntLit&>(*a).val == 0);
+        REQUIRE(dynamic_cast<FloatLit&>(*b).val == 0.0);
+        REQUIRE_FALSE(dynamic_cast<BoolLit&>(*c).val);
+        REQUIRE(dynamic_cast<StringLit&>(*d).val.empty());
+    };
+    auto global = [&](size_t i) {
+        auto var = dynamic_cast<GlobalVarDecl*>(prog->decls.at(i));
+        REQUIRE(var);
+        REQUIRE(var->val);
+        return var->val;
+    };
+    auto local = [&](size_t i) {
+        auto var = dynamic_cast<LocalVarDecl*>(func->content->content.at(i));
+        REQUIRE(var);
+        REQUIRE(var->val);
+        return var->val;
+    };
+    check_defaults(global(0), global(1), global(2), global(3));
+    check_defaults(local(0), local(1), local(2), local(3));
+    REQUIRE(dynamic_cast<IntLit&>(*local(4)).val == 42);
+}

@@ -23,6 +23,7 @@ public:
 private:
     std::optional<ast::Type> parse_type(bool allow_void=false); // allow_void used for functions, dissallowed for variables
     ast::Expr* parse_array_alloc(ast::Types element_type);
+    ast::Expr* default_initializer(ast::Types type, ast::Location loc);
     ast::Decl* parse_decl();
     ast::FuncDecl* parse_func_decl(bool is_external);
     ast::GlobalVarDecl* parse_global_var_decl(bool is_external);
