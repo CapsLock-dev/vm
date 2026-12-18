@@ -1,6 +1,16 @@
 #include "sema/symbol_table.hpp"
+#include <utility>
 
 namespace sema {
+
+FunctionSymbol::FunctionSymbol(const parser::ast::FuncDecl& decl)
+    : name(decl.name)
+    , ret_type(decl.return_type)
+    , args(decl.args)
+    , decl_loc(decl.loc)
+{
+    if (decl.content) definition = decl.loc;
+}
 
 SymbolTable::SymbolTable()
     : m_scope_layers(1)
@@ -8,8 +18,8 @@ SymbolTable::SymbolTable()
 
 void SymbolTable::clear() {
     m_scope_layers.clear();
+    m_scope_layers.emplace_back();
     m_functions.clear();
-    m_scope_layers.push_back({});
 }
 
 bool SymbolTable::ascend_level() {
@@ -19,55 +29,51 @@ bool SymbolTable::ascend_level() {
 }
 
 void SymbolTable::descend_level() {
-    m_scope_layers.push_back({});
+    m_scope_layers.emplace_back();
 }
 
-std::optional<Variable> SymbolTable::get_variable(std::string name) {
-    for (auto it=m_scope_layers.rbegin(); it!=m_scope_layers.rend(); it++) {
+const VariableSymbol* SymbolTable::get_variable(const std::string& name) const {
+    for (auto it=m_scope_layers.rbegin(); it!=m_scope_layers.rend(); ++it) {
         auto var = it->find(name);
-        if (var != it->end()) {
-            return var->second;
-        }
+        if (var != it->end()) return &var->second;
     }
-    return std::nullopt;
+    return nullptr;
 }
 
-std::optional<Function> SymbolTable::get_function(std::string name) {
+const FunctionSymbol* SymbolTable::get_function(const std::string& name) const {
     auto func = m_functions.find(name);
-    if (func != m_functions.end()) {
-        return func->second;
-    }
-    return std::nullopt;
+    if (func == m_functions.end()) return nullptr;
+    return &func->second;
 }
 
-SymbolTableEC SymbolTable::add_function(Function func) {
+SymbolTableEC SymbolTable::add_function(FunctionSymbol func) {
     auto found = m_functions.find(func.name);
-    if (found != m_functions.end()) {
-        m_functions.insert({func.name, func});
+    if (found == m_functions.end()) {
+        m_functions.emplace(func.name, std::move(func));
         return SymbolTableEC::Ok;
     }
-    if (func.is_definition && !found->second.is_definition) {
-        if (func.args.size() != found->second.args.size()) return SymbolTableEC::ArgumentsMissmatch;
-        if (func.ret_type != found->second.ret_type) return SymbolTableEC::ReturnTypeMissmatch;
-        for (size_t i=0; i<func.args.size(); ++i) {
-            if (func.args[i].type != found->second.args[i].type) return SymbolTableEC::ReturnTypeMissmatch;
-        }
-        found->second.def_loc = func.def_loc;
-    } 
-    return SymbolTableEC::AlreadyDefined;
-}
 
-SymbolTableEC SymbolTable::add_variable(Variable var) {
-    auto& top = m_scope_layers.back();
-    if (top.contains(var.name)) return SymbolTableEC::AlreadyDefined;
-    top.insert({var.name, var});
+    auto& prev = found->second;
+    if (prev.definition || !func.definition) return SymbolTableEC::AlreadyDefined;
+    if (func.ret_type != prev.ret_type) return SymbolTableEC::ReturnTypeMissmatch;
+    if (func.args.size() != prev.args.size()) return SymbolTableEC::ArgumentsMissmatch;
+    for (size_t i=0; i<func.args.size(); ++i) {
+        if (func.args[i].type != prev.args[i].type) return SymbolTableEC::ArgumentsMissmatch;
+    }
+    prev.args = std::move(func.args);
+    prev.definition = func.definition;
     return SymbolTableEC::Ok;
-
 }
 
-std::unordered_map<std::string, Function> SymbolTable::get_functions() {
+SymbolTableEC SymbolTable::add_variable(VariableSymbol var) {
+    if (get_variable(var.name)) return SymbolTableEC::AlreadyDefined;
+    auto& top = m_scope_layers.back();
+    top.emplace(var.name, std::move(var));
+    return SymbolTableEC::Ok;
+}
+
+const std::unordered_map<std::string, FunctionSymbol>& SymbolTable::get_functions() const {
     return m_functions;
 }
 
-} //namespace sema
-
+} // namespace sema

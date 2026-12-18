@@ -1,24 +1,25 @@
 #pragma once
 #include "parser/ast.hpp"
-#include <vector>
-#include <unordered_map>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 namespace sema {
 
-struct Variable {
+struct VariableSymbol {
     std::string name;
-    parser::ast::Types type;
+    parser::ast::Type type;
     parser::ast::Location decl_loc;
 };
 
-struct Function {
+struct FunctionSymbol {
+    explicit FunctionSymbol(const parser::ast::FuncDecl& decl);
+
     std::string name;
-    parser::ast::Types ret_type;
+    parser::ast::Type ret_type;
     std::vector<parser::ast::FuncArgs> args;
     parser::ast::Location decl_loc;
-    parser::ast::Location def_loc;
-    bool is_definition=false;
+    std::optional<parser::ast::Location> definition;
 };
 
 enum class SymbolTableEC {
@@ -34,14 +35,14 @@ public:
     void clear();
     bool ascend_level();
     void descend_level();
-    std::optional<Variable> get_variable(std::string name);
-    std::optional<Function> get_function(std::string name);
-    std::unordered_map<std::string, Function> get_functions();
-    SymbolTableEC add_function(Function func);
-    SymbolTableEC add_variable(Variable var);
+    const VariableSymbol* get_variable(const std::string& name) const;
+    const FunctionSymbol* get_function(const std::string& name) const;
+    const std::unordered_map<std::string, FunctionSymbol>& get_functions() const;
+    SymbolTableEC add_function(FunctionSymbol func);
+    SymbolTableEC add_variable(VariableSymbol var);
 private:
-    std::vector<std::unordered_map<std::string, Variable>> m_scope_layers; 
-    std::unordered_map<std::string, Function> m_functions;
+    std::vector<std::unordered_map<std::string, VariableSymbol>> m_scope_layers;
+    std::unordered_map<std::string, FunctionSymbol> m_functions;
 };
 
 } // namespace sema

@@ -3,6 +3,7 @@ add_library(sema STATIC)
 target_sources(sema
 	PRIVATE
         src/semantic.cpp
+        src/expressions.cpp
         src/errors.cpp
         src/symbol_table.cpp
 	PUBLIC

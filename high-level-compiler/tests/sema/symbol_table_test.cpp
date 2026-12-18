@@ -108,7 +108,8 @@ TEST_CASE("Function declaration followed by a definition", "[sema]") {
 TEST_CASE("Registration reports the previous definition and resets between programs", "[sema]") {
     FuncDecl decl({1, 1});
     decl.name = "f";
-    decl.return_type = Types::INT;
+    //AI decl.return_type = Types::INT;
+    decl.return_type = Types::VOID; //AI Empty body is valid for void.
     FuncDecl def = decl;
     def.loc = {2, 1};
     Block block({2, 12});

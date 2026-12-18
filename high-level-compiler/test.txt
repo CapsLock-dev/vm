@@ -1,4 +1,4 @@
-fn void sum(int n1, int n2);
+extern fn void sum(int n1, int n2);
 
 fn int main(int arg1, int arg2, bool arg3, float arg4) {
     return 0+0;

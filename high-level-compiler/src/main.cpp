@@ -2,6 +2,7 @@
 #include "core/sync_logger.hpp"
 #include "parser/parser.hpp"
 #include "parser/ast.hpp"
+#include "sema/semantic.hpp"
 #include <fstream>
 #include <utility>
 #include <print>
@@ -46,7 +47,15 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-     parser::ast::printProgram(*parser_res, std::cout);
+    sema::SemanticAnalyzer analyzer;
+    if (auto errors = analyzer.analyze(&*parser_res)) {
+        for (const auto& err : *errors) {
+            std::println(stderr, "{}:{}:{}: {}", argv[1], err.location.line, err.location.col, err.message);
+        }
+        return 1;
+    }
+
+    parser::ast::printProgram(*parser_res, std::cout);
 
     return 0;
 }
