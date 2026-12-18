@@ -90,12 +90,11 @@ bool gmld_parse_full(const uint8_t* file, GmFile*result);
 uint8_t* gmld_collect_file(const GmFile* source, size_t*ressize);
 
 bool gmld_add_section(GmFile* target, const GmSection*section); //file gets modified
+bool gmld_strip_section(GmFile* target, size_t id); //frees the contents of the section
+
 bool gmld_mark_symbol(GmSection* symtab, const GmSection*target, const GmSymbol*symbol);
-bool gmld_mark_relocation(GmSection* reloctab, const GmRelocation*reloc);
+bool gmld_mark_relocation(GmSection* reloctab, const GmSection*target, const GmRelocation*reloc);
 
-bool gmld_strip_section(GmFile* target, size_t id);
-
-bool gmld_has_symbol(const GmSection*symtab, const char*name);
 bool gmld_relocate(GmRelocation*target, GmFile*file);
 
 bool gmld_dynamic_link(GmFile*target, const GmFile*library); //distant future

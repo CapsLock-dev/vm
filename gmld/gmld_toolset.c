@@ -335,6 +335,7 @@ static size_t gmld_section_length(const GmSection*source)
 	{
 		case(GMLD_SYMTAB):
 		{
+			if(source->length) return source->length;
 			size_t ln=0;
 			for(size_t i=0; i<source->entries_count; i++)
 				ln+=(strlen(source->data.symbols[i].name)+1);
@@ -343,6 +344,7 @@ static size_t gmld_section_length(const GmSection*source)
 		}
 		case(GMLD_RELOCTAB):
 		{
+			if(source->length) return source->length;
 			size_t ln=0;
 			for(size_t i=0; i<source->entries_count; i++)
 				ln+=(strlen(source->data.relocations[i].requested_symbol)+1);
@@ -362,6 +364,19 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize) //ALWAYS a
 	{
 		case(GMLD_SYMTAB):
 		{
+			if(source->length)
+			{
+				(*outsize)=source->length; //using raw processing
+				uint8_t*ret=malloc(source->length);
+				if(!ret)
+				{
+					LOG_ERROR("couldn't malloc return buffer");
+					LOG_INFO("trying to process unparsed symtab of length %zu", source->length);
+					return NULL;
+				}
+				memcpy(ret, source->data.raw, source->length);
+				return ret;
+			}
 			(*outsize)=gmld_section_length(source);
 			uint8_t*ret=malloc(*outsize);
 			if(!ret)
@@ -393,6 +408,19 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize) //ALWAYS a
 		}
 		case(GMLD_RELOCTAB):
 		{
+			if(source->length)
+			{
+				(*outsize)=source->length; //using raw processing
+				uint8_t*ret=malloc(source->length);
+				if(!ret)
+				{
+					LOG_ERROR("couldn't malloc return buffer");
+					LOG_INFO("trying to process unparsed symtab of length %zu", source->length);
+					return NULL;
+				}
+				memcpy(ret, source->data.raw, source->length);
+				return ret;
+			}
 			(*outsize)=gmld_section_length(source);
 			uint8_t*ret=malloc(*outsize);
 			if(!ret)
@@ -525,13 +553,18 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 	memcpy(replacement, target->sections, sizeof(GmSection)*(target->seccount));
 	replacement[target->seccount]=(GmSection)(*section);
 	replacement[target->seccount].infile_index=target->seccount;
-	target->seccount++;
-	for(size_t i=0; i<target->seccount; i++)
+	for(size_t i=0; i<target->seccount+1; i++)
 	{
 		switch(replacement[i].stype)
 		{
 			case(GMLD_SYMTAB):
 			{
+				if(replacement[i].length)
+				{
+					LOG_ERROR("can not modify unparsed symtab section, this operation will result in inconsistencies");
+					LOG_INFO("when processing symtab \"%s\"", replacement[i].sname);
+					continue;
+				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
 					replacement[i].data.symbols[i1].target=
 						replacement+(replacement[i].data.symbols[i1].target->infile_index);
@@ -539,15 +572,130 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 			}
 			case(GMLD_RELOCTAB):
 			{
+				if(replacement[i].length)
+				{
+					LOG_ERROR("can not modify unparsed reloctab section, this operation will result in inconsistencies");
+					LOG_INFO("when processing reloctab \"%s\"", replacement[i].sname);
+					continue;
+				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
 					replacement[i].data.relocations[i1].target=
 						replacement+(replacement[i].data.relocations[i1].target->infile_index);
 				break;
 			}
+			default: continue;
 		}
 	}
 	free(target->sections);
+	target->seccount++;
 	target->sections=replacement;
+	return true;
+}
+
+// 0 1 2 3 4 5 6 7 8 9
+//       ^
+//seccount=10, id=3
+// 0 1 2 4 5 6 7 8 9
+// 0 1 2 3 4 5 6 7 8
+
+
+bool gmld_strip_section(GmFile*target, size_t id)
+{
+	if(id>=target->seccount) { LOG_ERROR("id is OOB"); LOG_INFO("%zu > %zu", id, target->seccount); return false;}
+	GmSection*replacement=malloc(sizeof(GmSection)*(target->seccount-1));
+	if(!replacement) {
+		LOG_ERROR("replacement section array malloc failed");
+		LOG_INFO("returned false");
+		return false;
+	}
+	memcpy(replacement, target->sections, sizeof(GmSection)*id);
+	memcpy(replacement+id, target->sections+id+1, sizeof(GmSection)*(target->seccount-id-1));
+	for(size_t i=0; i<target->seccount-1; i++)
+	{
+		switch(replacement[i].stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				if(replacement[i].length)
+				{
+					LOG_ERROR("can not modify unparsed symtab section, this operation will result in inconsistencies");
+					LOG_INFO("when processing symtab \"%s\"", replacement[i].sname);
+					continue;
+				}
+				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
+				{
+					if(replacement[i].data.symbols[i1].target->infile_index==id)
+					{
+						LOG_ERROR("trying to delete a section with dependencies");
+						LOG_INFO("symbol \"%s\" in section \"%s\" refers to section being removed (%s)", replacement[i].data.symbols[i1].name, replacement[i].sname, target->sections[id].sname);
+						free(replacement);
+						return false;
+					}
+					if(replacement[i].data.symbols[i1].target->infile_index>id)
+						replacement[i].data.symbols[i1].target=
+							replacement+(replacement[i].data.symbols[i1].target->infile_index-1);
+					else
+						replacement[i].data.symbols[i1].target=
+							replacement+(replacement[i].data.symbols[i1].target->infile_index);
+				}
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				if(replacement[i].length)
+				{
+					LOG_ERROR("can not modify unparsed reloctab section, this operation will result in inconsistencies");
+					LOG_INFO("when processing reloctab \"%s\"", replacement[i].sname);
+					continue;
+				}
+				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
+				{
+					if(replacement[i].data.relocations[i1].target->infile_index==id)
+					{
+						LOG_ERROR("trying to delete a section with dependencies");
+						LOG_INFO("relocation for \"%s\" in section \"%s\" targets section being removed (%s)", replacement[i].data.relocations[i1].requested_symbol, replacement[i].sname, target->sections[id].sname);
+						free(replacement);
+						return false;
+					}
+					if(replacement[i].data.relocations[i1].target->infile_index>id)
+						replacement[i].data.relocations[i1].target=
+							replacement+(replacement[i].data.relocations[i1].target->infile_index-1);
+					else
+						replacement[i].data.relocations[i1].target=
+							replacement+(replacement[i].data.relocations[i1].target->infile_index);
+				}
+				break;
+			}
+			default: continue;
+		}
+	}
+	GmSection*tsec=target->sections+id;
+	switch(tsec->stype)
+	{
+		case(GMLD_SYMTAB):
+		{
+			if(tsec->length) break;
+			for(size_t i=0; i<tsec->entries_count; i++)
+				free(tsec->data.symbols[i].name);
+			free(tsec->data.symbols);
+			break;
+		}
+		case(GMLD_RELOCTAB):
+		{
+			if(tsec->length) break;
+			for(size_t i=0; i<tsec->entries_count; i++)
+				free(tsec->data.relocations[i].requested_symbol);
+			free(tsec->data.relocations);
+			break;
+		}
+		default: break;
+	}
+	free(tsec->sname);
+	for(size_t i=id; i<target->seccount-1; i++)
+		replacement[i].infile_index--;
+	free(target->sections);
+	target->sections=replacement;
+	target->seccount--;
 	return true;
 }
 
@@ -556,6 +704,11 @@ bool gmld_mark_symbol(GmSection*symtab, const GmSection*target, const GmSymbol*s
 	if(!(symtab->stype==GMLD_SYMTAB)) 
 	{
 		LOG_ERROR("wrong section type to record a symbol into");
+		return false;
+	}
+	if(symtab->length) 
+	{
+		LOG_ERROR("can not modify unparsed symtab");
 		return false;
 	}
 	GmSymbol*rl=malloc(sizeof(GmSymbol)*(symtab->entries_count+1));
@@ -573,6 +726,34 @@ bool gmld_mark_symbol(GmSection*symtab, const GmSection*target, const GmSymbol*s
 	return true;
 }
 
+bool gmld_mark_relocation(GmSection * reloctab, const GmSection* target, const GmRelocation*reloc)
+{
+	if(!(reloctab->stype==GMLD_RELOCTAB)) 
+	{
+		LOG_ERROR("wrong section type to record a relocation record into");
+		return false;
+	}
+	if(reloctab->length)
+	{
+		LOG_ERROR("can not process unparsed reloctab");
+		return false;
+	}
+	GmRelocation*rl=malloc(sizeof(GmRelocation)*(reloctab->entries_count+1));
+	if(!rl)
+	{
+		LOG_ERROR("couldn't relocate symtab section buffer");
+		return false;
+	}
+	memcpy(rl,reloctab->data.relocations, sizeof(GmRelocation)*(reloctab->entries_count));
+	rl[reloctab->entries_count]=(GmRelocation)(*reloc);
+	rl[reloctab->entries_count].target=target;
+	free(reloctab->data.relocations);
+	reloctab->data.relocations=rl;
+	reloctab->entries_count++;
+	return true;
+
+}
+
 void gmld_dealloc_gmfile(GmFile*target)
 {
 	for(size_t i=0; i<target->seccount; i++)
@@ -582,7 +763,7 @@ void gmld_dealloc_gmfile(GmFile*target)
 		{
 			case(GMLD_SYMTAB):
 			{
-				if(target->sections[i].length) continue; //failsafe for unparsed sections
+				if(target->sections[i].length) break; //failsafe for unparsed sections
 				for(size_t ii=0; ii<sc->entries_count; ii++)
 					free(sc->data.symbols[ii].name);
 				free(sc->data.symbols);
@@ -590,12 +771,13 @@ void gmld_dealloc_gmfile(GmFile*target)
 			}
 			case(GMLD_RELOCTAB):
 			{
-				if(target->sections[i].length) continue;
+				if(target->sections[i].length) break;
 				for(size_t ii=0; ii<sc->entries_count; ii++)
 					free(sc->data.relocations[i].requested_symbol);
 				free(sc->data.relocations);
 				break;
 			}
+			default: break;
 		}
 		free(sc->sname);
 	}
