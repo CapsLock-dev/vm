@@ -102,6 +102,8 @@ bool gmld_unmark_symbol_by_name(GmSection*symtab, const char*tname);
 
 bool gmld_relocate(GmRelocation*target, const GmSymbol*source);
 
+GmSection*gmld_find_section(GmFile*file, const char*name);
+
 bool gmld_resolve_from_self(GmFile*file);
 bool gmld_resolve_from_other(GmFile*file1, GmFile*file2);
 
