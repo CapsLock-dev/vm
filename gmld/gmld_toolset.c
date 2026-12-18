@@ -991,3 +991,11 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 		}
 	}
 }
+
+GmSection*gmld_find_section(GmFile*file, const char*name)
+{
+	for(size_t i=0; i<file->seccount; i++)
+		if(!strcmp(file->sections[i].sname, name))
+			return file->sections+i;
+	return NULL;
+}
