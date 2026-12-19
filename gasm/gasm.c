@@ -2,12 +2,14 @@
 #include "logger.h"
 #include "sv.h"
 #include <errno.h>
+#include <stdbool.h>
 #include <string.h>
 
 static void usage(FILE *stream, const char *program) {
     fprintf(stream, "Usage: %s [OPTIONS] <input.gasm>\n", program);
     fprintf(stream, "OPTIONS:\n");
-    fprintf(stream, "    -o <output.gm>  Provide output path. Default - \"a.gm\"\n");
+    fprintf(stream, "    -c              Emit a GM2 object for gmld. Default output: a.o\n");
+    fprintf(stream, "    -o <output.gm>  Provide output path. Default executable: a.gm\n");
     fprintf(stream, "    -h              Print this help.\n");
 }
 
@@ -26,7 +28,8 @@ static char* get_flag_value(int *argc, char ***argv,
 int main(int argc, char **argv) {
     const char *program = shift(&argc, &argv);
     const char *input_file_path = NULL;
-    const char *output_file_path = "a.gm";
+    const char *output_file_path = NULL;
+    bool object = false;
     if (argc == 0) {
         usage(stdout, program);
         return 0;
@@ -36,6 +39,9 @@ int main(int argc, char **argv) {
 
         if (strcmp(flag, "-o") == 0) {
             output_file_path = get_flag_value(&argc, &argv, flag, program);
+        }
+        else if (strcmp(flag, "-c") == 0) {
+            object = true;
         }
         else if (strcmp(flag, "-h") == 0) {
             usage(stdout, program);
@@ -57,6 +63,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    if (!output_file_path) output_file_path = object ? "a.o" : "a.gm";
+
     FILE *input = fopen(input_file_path, "r");
     if (!input) {
         LOG_ERROR("Couldn't open file `%s`: %s", input_file_path, strerror(errno));
@@ -68,7 +76,9 @@ int main(int argc, char **argv) {
         fclose(input);
         return 1;
     }
-    int result = emit_bytecode_from_program(input_file_path, input, output);
+    int result = object
+        ? emit_object_from_program(input_file_path, input, output)
+        : emit_bytecode_from_program(input_file_path, input, output);
 
     fclose(input);
     fclose(output);
