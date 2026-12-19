@@ -9,6 +9,7 @@
 #include "gm.h"
 
 #define GM_ABI_VERSION_OVERRIDE 2
+#define GMLD_RELRECORDS_NAME ".gmld_resolved_relocations"
 
 
 //low level structures as stored in the file
@@ -39,7 +40,8 @@ typedef enum
 	GMLD_WRITE	=1u<<1,
 	GMLD_READ		=1u<<2,
 	GMLD_EXECUTE	=1u<<3,
-	GMLD_ENTRY	=1u<<4 //text section serves as an entry point
+	GMLD_ENTRY	=1u<<4, //text section serves as an entry point
+	GMLD_INTERNAL	=1u<<5
 } SectionFlags;
 
 typedef struct
