@@ -101,7 +101,7 @@ int main()
 		.ssem=GMLD_DATA_RELOC,
 		.stype=GMLD_GLOBAL,
 		.offset=4,
-		.size=16000,
+		.size=16,
 		.syminfo=8234857232,
 		.name=strmkdyn("some_data_symbol")
 	};
@@ -136,18 +136,41 @@ int main()
 	if(!gmld_mark_relocation(gmld_find_section(&deepparsed, ".reloctab_1"), gmld_find_section(&deepparsed, ".text_1"), &rel)) return 6;
 	rel=(GmRelocation)
 	{
-		.reqs=GMLD_DATA_RELOC,
+		.reqs=GMLD_FUNCTION,
 		.offset=12,
-		.requested_symbol=strmkdyn("some_data_symbol")
+		.requested_symbol=strmkdyn("some_function")
 	};
 	if(!gmld_mark_relocation(gmld_find_section(&deepparsed, ".reloctab_1"), gmld_find_section(&deepparsed, ".text_1"), &rel)) return 6;
+	sec=(GmSection)
+	{
+		.stype=GMLD_RELOCTAB,
+		.sflags=GMLD_READ,
+		.length=0,
+		.entries_count=0,
+		.data.relocations=NULL,
+		.sname=strmkdyn(".reloctab_2")
+	};
+	if(!gmld_add_section(&deepparsed, &sec)) return 2;
+	rel=(GmRelocation)
+	{
+		.reqs=GMLD_DATA_RELOC,
+		.offset=20,
+		.requested_symbol=strmkdyn("some_data_symbol")
+	};
+	if(!gmld_mark_relocation(gmld_find_section(&deepparsed, ".reloctab_2"), gmld_find_section(&deepparsed, ".text_1"), &rel)) return 6;
 	rel=(GmRelocation)
 	{
 		.reqs=GMLD_DATA_RELOC,
 		.offset=28,
 		.requested_symbol=strmkdyn("strange_symbol_1")
 	};
-	if(!gmld_mark_relocation(gmld_find_section(&deepparsed, ".reloctab_1"), gmld_find_section(&deepparsed, ".text_1"), &rel)) return 6;
+	rel=(GmRelocation)
+	{
+		.reqs=GMLD_DATA_RELOC,
+		.offset=0,
+		.requested_symbol=strmkdyn("non_present_symbol")
+	};
+	if(!gmld_mark_relocation(gmld_find_section(&deepparsed, ".reloctab_2"), gmld_find_section(&deepparsed, ".filler_section"), &rel)) return 6;
 
 	parsed=deepparsed.sections;
 	if(!parsed) return 10;
