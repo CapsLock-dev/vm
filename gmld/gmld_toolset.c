@@ -14,13 +14,13 @@ bool gmld_check_format(const uint8_t*file, size_t buflen)
 {
 	if(buflen<GM_HEADER_SIZE+sizeof(gm_sectable_header))
 	{
-		LOG_INFO("Invalid file size");
+		LOG_DEBUG("Invalid file size");
 		return false;
 	}
 	for(size_t i=0; i<sizeof(GM_MAGIC); i++)
 		if(file[i]!=GM_MAGIC[i])
 		{
-			LOG_INFO("GM_MAGIC not in the file");
+			LOG_DEBUG("GM_MAGIC not in the file");
 			return false;
 		}
 	size_t*codelen=(void*)(file+16);
@@ -140,7 +140,7 @@ uint8_t*gmld_update_abi(const uint8_t*loaded, size_t*reslength)
 	if(!out)
 	{
 		LOG_ERROR("could'n malloc output buffer");
-		LOG_INFO("returning NULL");
+		LOG_DEBUG("returning NULL");
 		return NULL;
 	}
 	size_t outptr=0;
@@ -169,7 +169,7 @@ bool gmld_parse_symtab(GmSection*symtab, GmSection*reftable)
 	bptr=buf;
 
 	GmSymbol*smbs=malloc(sizeof(GmSymbol)*symtab->entries_count);
-	if(!smbs) { LOG_ERROR("couldn't malloc GmSymbol buffer"); LOG_INFO("for %zu entries", symtab->entries_count); return false; };
+	if(!smbs) { LOG_ERROR("couldn't malloc GmSymbol buffer"); LOG_DEBUG("for %zu entries", symtab->entries_count); return false; };
 	for(size_t i=0; i<symtab->entries_count; i++)
 	{
 		gm_symtab_entry entry=*((gm_symtab_entry*)bptr);
@@ -192,7 +192,7 @@ bool gmld_parse_symtab(GmSection*symtab, GmSection*reftable)
 		if(!smbs[i].name)
 		{
 			LOG_ERROR("couldn't allocate string buffer");
-			LOG_INFO("for \"%s\"", bptr);
+			LOG_DEBUG("for \"%s\"", bptr);
 			for(size_t i1=0; i1<i; i1++)
 				free(smbs[i1].name);
 			free(smbs);
@@ -211,7 +211,7 @@ bool gmld_parse_reloctab(GmSection*reloctab, GmSection*reftable)
 	bptr=buf;
 
 	GmRelocation*rels=malloc(sizeof(GmRelocation)*reloctab->entries_count);
-	if(!rels) { LOG_ERROR("couldn't malloc GmRelocation buffer"); LOG_INFO("for %zu entries", reloctab->entries_count); return false; };
+	if(!rels) { LOG_ERROR("couldn't malloc GmRelocation buffer"); LOG_DEBUG("for %zu entries", reloctab->entries_count); return false; };
 	for(size_t i=0; i<reloctab->entries_count; i++)
 	{
 		gm_reltab_entry entry=*((gm_reltab_entry*)bptr);
@@ -227,7 +227,7 @@ bool gmld_parse_reloctab(GmSection*reloctab, GmSection*reftable)
 	{
 		size_t len=strlen(bptr)+1;
 		rels[i].requested_symbol=malloc(len);
-		if(!rels[i].requested_symbol) { LOG_ERROR("couldn't allocate string buffer"); LOG_INFO("for \"%s\"", (char*)bptr);
+		if(!rels[i].requested_symbol) { LOG_ERROR("couldn't allocate string buffer"); LOG_DEBUG("for \"%s\"", (char*)bptr);
 			for(size_t i1=0; i1<i; i1++)
 				free(rels[i1].requested_symbol);
 			free(rels);
@@ -256,7 +256,7 @@ GmSection*gmld_parse_sections(const uint8_t*file, size_t*seccount)
 	if(!ret)
 	{
 		LOG_ERROR("failed to allocate return GmSection buffer");
-		LOG_INFO("%zu sections claimed to be there by the header", sechead.seccounter);
+		LOG_DEBUG("%zu sections claimed to be there by the header", sechead.seccounter);
 		return NULL;
 	}
 
@@ -271,7 +271,7 @@ GmSection*gmld_parse_sections(const uint8_t*file, size_t*seccount)
 		if(!ret[i].sname)
 		{
 			LOG_ERROR("failed to allocate secname string");
-			LOG_INFO("of length %zu", strlen(secnameptr)+1);
+			LOG_DEBUG("of length %zu", strlen(secnameptr)+1);
 			for(size_t i1=0; i1<i; i1++)
 				free(ret[i1].sname);
 			free(ret);
@@ -295,7 +295,7 @@ bool gmld_parse_full(const uint8_t*file, GmFile*result)
 	parseattempt=gmld_parse_sections(file, &ct);
 	if(!parseattempt)
 	{
-		LOG_INFO("sections couldn't be parsed, returning FALSE");
+		LOG_ERROR("sections couldn't be parsed, returning FALSE");
 		return false;
 	}
 	result->sections=parseattempt;
@@ -308,7 +308,7 @@ bool gmld_parse_full(const uint8_t*file, GmFile*result)
 			{
 				if(!gmld_parse_symtab(result->sections+i, result->sections)) {
 					LOG_ERROR("couldn't parse symtab section");
-					LOG_INFO("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
+					LOG_DEBUG("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
 					LOG_INFO("unparsed symtab sections have non-zero length");
 					return false;
 				}
@@ -318,7 +318,7 @@ bool gmld_parse_full(const uint8_t*file, GmFile*result)
 			{
 				if(!gmld_parse_reloctab(result->sections+i, result->sections)) {
 					LOG_ERROR("couldn't parse reloctab section");
-					LOG_INFO("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
+					LOG_DEBUG("when parsing \"%s\" (under index %zu)", result->sections[i].sname, i);
 					LOG_INFO("unparsed reloctab sections have non-zero length");
 					return false;
 				}
@@ -371,7 +371,7 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize) //ALWAYS a
 				if(!ret)
 				{
 					LOG_ERROR("couldn't malloc return buffer");
-					LOG_INFO("trying to process unparsed symtab of length %zu", source->length);
+					LOG_WARNING("trying to process unparsed symtab of length %zu", source->length);
 					return NULL;
 				}
 				memcpy(ret, source->data.raw, source->length);
@@ -415,7 +415,7 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize) //ALWAYS a
 				if(!ret)
 				{
 					LOG_ERROR("couldn't malloc return buffer");
-					LOG_INFO("trying to process unparsed symtab of length %zu", source->length);
+					LOG_WARNING("trying to process unparsed symtab of length %zu", source->length);
 					return NULL;
 				}
 				memcpy(ret, source->data.raw, source->length);
@@ -476,7 +476,7 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 		strts+=strlen(source->sections[i].sname)+1;	
 	}
 	uint8_t*out=malloc(total_size);
-	if(!out) {LOG_ERROR("couldn't malloc return buffer"); LOG_INFO("returning NULL"); return NULL;}
+	if(!out) {LOG_ERROR("couldn't malloc return buffer"); LOG_DEBUG("returning NULL"); return NULL;}
 	(*ressize)=total_size;
 	memcpy(out, source->header, GM_HEADER_SIZE);
 	size_t*codelen=(void*)(out+16);
@@ -547,7 +547,7 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 	GmSection*replacement=malloc(sizeof(GmSection)*(target->seccount+1));
 	if(!replacement) {
 		LOG_ERROR("replacement section array malloc failed");
-		LOG_INFO("returned false");
+		LOG_DEBUG("returned false");
 		return false;
 	}
 	memcpy(replacement, target->sections, sizeof(GmSection)*(target->seccount));
@@ -562,7 +562,7 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 				if(replacement[i].length)
 				{
 					LOG_ERROR("can not modify unparsed symtab section, this operation will result in inconsistencies");
-					LOG_INFO("when processing symtab \"%s\"", replacement[i].sname);
+					LOG_DEBUG("when processing symtab \"%s\"", replacement[i].sname);
 					continue;
 				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
@@ -575,7 +575,7 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 				if(replacement[i].length)
 				{
 					LOG_ERROR("can not modify unparsed reloctab section, this operation will result in inconsistencies");
-					LOG_INFO("when processing reloctab \"%s\"", replacement[i].sname);
+					LOG_DEBUG("when processing reloctab \"%s\"", replacement[i].sname);
 					continue;
 				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
@@ -601,11 +601,11 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 
 bool gmld_strip_section(GmFile*target, size_t id)
 {
-	if(id>=target->seccount) { LOG_ERROR("id is OOB"); LOG_INFO("%zu > %zu", id, target->seccount); return false;}
+	if(id>=target->seccount) { LOG_ERROR("id is OOB"); LOG_DEBUG("%zu > %zu", id, target->seccount); return false;}
 	GmSection*replacement=malloc(sizeof(GmSection)*(target->seccount-1));
 	if(!replacement) {
 		LOG_ERROR("replacement section array malloc failed");
-		LOG_INFO("returned false");
+		//LOG_INFO("returned false");
 		return false;
 	}
 	memcpy(replacement, target->sections, sizeof(GmSection)*id);
@@ -619,7 +619,7 @@ bool gmld_strip_section(GmFile*target, size_t id)
 				if(replacement[i].length)
 				{
 					LOG_ERROR("can not modify unparsed symtab section, this operation will result in inconsistencies");
-					LOG_INFO("when processing symtab \"%s\"", replacement[i].sname);
+					LOG_DEBUG("when processing symtab \"%s\"", replacement[i].sname);
 					continue;
 				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
@@ -627,7 +627,7 @@ bool gmld_strip_section(GmFile*target, size_t id)
 					if(replacement[i].data.symbols[i1].target->infile_index==id)
 					{
 						LOG_ERROR("trying to delete a section with dependencies");
-						LOG_INFO("symbol \"%s\" in section \"%s\" refers to section being removed (%s)", replacement[i].data.symbols[i1].name, replacement[i].sname, target->sections[id].sname);
+						LOG_WARNING("symbol \"%s\" in section \"%s\" refers to section being removed (%s)", replacement[i].data.symbols[i1].name, replacement[i].sname, target->sections[id].sname);
 						free(replacement);
 						return false;
 					}
@@ -645,7 +645,7 @@ bool gmld_strip_section(GmFile*target, size_t id)
 				if(replacement[i].length)
 				{
 					LOG_ERROR("can not modify unparsed reloctab section, this operation will result in inconsistencies");
-					LOG_INFO("when processing reloctab \"%s\"", replacement[i].sname);
+					LOG_DEBUG("when processing reloctab \"%s\"", replacement[i].sname);
 					continue;
 				}
 				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
@@ -653,7 +653,7 @@ bool gmld_strip_section(GmFile*target, size_t id)
 					if(replacement[i].data.relocations[i1].target->infile_index==id)
 					{
 						LOG_ERROR("trying to delete a section with dependencies");
-						LOG_INFO("relocation for \"%s\" in section \"%s\" targets section being removed (%s)", replacement[i].data.relocations[i1].requested_symbol, replacement[i].sname, target->sections[id].sname);
+						LOG_WARNING("relocation for \"%s\" in section \"%s\" targets section being removed (%s)", replacement[i].data.relocations[i1].requested_symbol, replacement[i].sname, target->sections[id].sname);
 						free(replacement);
 						return false;
 					}
@@ -774,13 +774,13 @@ bool gmld_unmark_symbol(GmSection*symtab, size_t id)
 	if(symtab->length)
 	{
 		LOG_ERROR("processing unparsed symtab section");
-		LOG_INFO("section \"%s\"", symtab->sname);
+		LOG_DEBUG("section \"%s\"", symtab->sname);
 		return false;
 	}
 	if(id>=symtab->entries_count)
 	{
 		LOG_ERROR("id is OOB");
-		LOG_INFO("%zu >= %zu", id, symtab->entries_count);
+		LOG_DEBUG("%zu >= %zu", id, symtab->entries_count);
 		return false;
 	}
 	GmSymbol*replacement=malloc(sizeof(GmSymbol)*(symtab->entries_count-1));
@@ -803,13 +803,13 @@ bool gmld_unmark_relocation(GmSection*reloctab, size_t id)
 	if(reloctab->length)
 	{
 		LOG_ERROR("processing unparsed reloctab section");
-		LOG_INFO("section \"%s\"", reloctab->sname);
+		LOG_DEBUG("section \"%s\"", reloctab->sname);
 		return false;
 	}
 	if(id>=reloctab->entries_count)
 	{
 		LOG_ERROR("id is OOB");
-		LOG_INFO("%zu >= %zu", id, reloctab->entries_count);
+		LOG_DEBUG("%zu >= %zu", id, reloctab->entries_count);
 		return false;
 	}
 	GmRelocation*replacement=malloc(sizeof(GmRelocation)*(reloctab->entries_count-1));
@@ -832,14 +832,14 @@ bool gmld_unmark_symbol_by_name(GmSection*symtab, const char*tname)
 	if(symtab->length)
 	{
 		LOG_ERROR("processing unparsed symtab section");
-		LOG_INFO("section \"%s\"", symtab->sname);
+		LOG_DEBUG("section \"%s\"", symtab->sname);
 		return false;
 	}
 	for(size_t i=0; i<symtab->entries_count; i++)
 		if(!strcmp(symtab->data.symbols[i].name, tname))
 			return gmld_unmark_symbol(symtab, i);
 	LOG_ERROR("no symbol present under given name");
-	LOG_INFO("\"%s\" not found in \"%s\"", tname, symtab->sname);
+	LOG_DEBUG("\"%s\" not found in \"%s\"", tname, symtab->sname);
 	return false;
 }
 
@@ -883,7 +883,7 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 		{
 			if(reloc->target->length) break; //ok-ish
 			LOG_ERROR("relocating inside table-type section");
-			LOG_INFO("section \"%s\"", reloc->target->sname);
+			LOG_DEBUG("section \"%s\"", reloc->target->sname);
 			return false;
 		}
 		default: break;
@@ -891,13 +891,13 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 	if(!source->stype)
 	{
 		LOG_ERROR("can not relocate with an undefined symbol");
-		LOG_INFO("relocating for symbol \"%s\" - undefined", source->name);
+		LOG_DEBUG("relocating for symbol \"%s\" - undefined", source->name);
 		return false;
 	}
 	if(strcmp(reloc->requested_symbol, source->name))
 	{
 		LOG_ERROR("invalid relocation requested");
-		LOG_INFO("\"%s\" requested, got \"%s\"", reloc->requested_symbol, source->name);
+		LOG_DEBUG("\"%s\" requested, got \"%s\"", reloc->requested_symbol, source->name);
 		return false;
 	}
 	uint8_t*tbuffer=NULL;
@@ -907,10 +907,10 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 		case(GMLD_RELOCTAB):
 		case(GMLD_SYMTAB):
 		{
-			LOG_INFO("symbol refers to a table-type seciton \"%s\" that may change after relocations", source->target->sname);
+			LOG_WARNING("symbol refers to a table-type seciton \"%s\" that may change after relocations", source->target->sname);
 			if(!source->ssem) //function relocation
 				LOG_ERROR("table-like section can not contain function text");
-			LOG_INFO("instantiating current version into byte-sequence");
+			LOG_DEBUG("instantiating current version into byte-sequence");
 			if(!(tbuffer=gmld_make_raw(source->target, &tbl)))
 			{
 				LOG_ERROR("could not instantiate");
@@ -923,16 +923,16 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 				if(rptr-tbuffer>=tbl)
 				{
 					LOG_ERROR("went OOB after instantiating");
-					LOG_INFO("read %zu bytes from temporary buffer", i);
-					LOG_INFO("relocation area has been altered!");
+					LOG_DEBUG("read %zu bytes from temporary buffer", i);
+					LOG_WARNING("relocation area has been altered!");
 					free(tbuffer);
 					return false;
 				}
 				if(pptr-reloc->target->data.raw>=reloc->target->length)
 				{
 					LOG_ERROR("went OOB in relocation area");
-					LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
-					LOG_INFO("relocation area has been altered!");
+					LOG_DEBUG("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+					LOG_WARNING("relocation area has been altered!");
 					free(tbuffer);
 					return false;
 				}
@@ -953,15 +953,15 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 					if(rptr-source->target->data.raw>=source->target->length)
 					{
 						LOG_ERROR("went OOB when reading symbol data bytes");
-						LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", rptr-source->target->data.raw, source->target->sname, i);
-						LOG_INFO("relocation area has been altered!");
+						LOG_DEBUG("%zu bytes inside \"%s\", %zu bytes relocated", rptr-source->target->data.raw, source->target->sname, i);
+						LOG_WARNING("relocation area has been altered!");
 						return false;
 					}
 					if(pptr-reloc->target->data.raw>=reloc->target->length)
 					{
 						LOG_ERROR("went OOB in relocation area");
-						LOG_INFO("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
-						LOG_INFO("relocation area has been altered!");
+						LOG_DEBUG("%zu bytes inside \"%s\", %zu bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+						LOG_WARNING("relocation area has been altered!");
 						return false;
 					}
 					(*pptr)=(*rptr);
@@ -978,8 +978,8 @@ bool gmld_relocate(GmRelocation*reloc, const GmSymbol*source)
 					if(pptr-reloc->target->data.raw>=reloc->target->length)
 					{
 						LOG_ERROR("went OOB in relocation area");
-						LOG_INFO("%zu bytes inside \"%s\", %zu/8 bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
-						LOG_INFO("relocation area has been altered!");
+						LOG_DEBUG("%zu bytes inside \"%s\", %zu/8 bytes relocated", pptr-reloc->target->data.raw, reloc->target->sname, i);
+						LOG_WARNING("relocation area has been altered!");
 						return false;
 					}
 					(*pptr)=(*rptr);
@@ -1026,7 +1026,7 @@ bool gmld_resolve_from_self(GmFile*file)
 		if(!gmld_add_section(file, resolved_notes))
 		{
 			LOG_ERROR("could not add notes section when required");
-			LOG_INFO("all other changes to the file have been done correctly");
+			//LOG_INFO("all other changes to the file have been done correctly");
 			return false;
 		}
 		resolved_notes=file->sections+(file->seccount-1);
@@ -1038,7 +1038,7 @@ bool gmld_resolve_from_self(GmFile*file)
 			break;
 	if(first_symtab-file->sections >= file->seccount)
 	{
-		LOG_INFO("no symbols in file, skipping");
+		LOG_DEBUG("no symbols in file, skipping");
 		return true;
 	}
 	first_reloctab=file->sections;
@@ -1048,7 +1048,7 @@ bool gmld_resolve_from_self(GmFile*file)
 				break;
 	if(first_reloctab-file->sections >= file->seccount)
 	{
-		LOG_INFO("no relocations in file, skipping");
+		LOG_DEBUG("no relocations in file, skipping");
 		return true;
 	}
 
@@ -1059,8 +1059,8 @@ bool gmld_resolve_from_self(GmFile*file)
 			//if(strcmp(GMLD_RELRECORDS_NAME, current_reloctab->sname)) //not the special section
 			if(!(current_reloctab->sflags&GMLD_INTERNAL)) //better way for checking
 			{
-				LOG_INFO("processing \"%s\"", current_reloctab->sname);
-				if(current_reloctab->length) { LOG_INFO("skipping unparsed reloctab"); continue;}
+				LOG_DEBUG("processing \"%s\"", current_reloctab->sname);
+				if(current_reloctab->length) { LOG_DEBUG("skipping unparsed reloctab"); continue;}
 				//found proper reloctab
 				GmSymbol*last_guess=NULL;
 				for(GmRelocation*rel=current_reloctab->data.relocations; //iterate over all relocations
@@ -1068,8 +1068,8 @@ bool gmld_resolve_from_self(GmFile*file)
 					++rel)
 				{
 					//try shortcut first
-					LOG_INFO("looking for \"%s\"", rel->requested_symbol);
-					bool did_shortcut=false;
+					LOG_DEBUG("looking for \"%s\"", rel->requested_symbol);
+					bool did_shortcut=false, did_relocate=false;
 					if(last_guess)
 					{
 						if((!strcmp(last_guess->name, rel->requested_symbol))&&(last_guess->ssem==rel->reqs)) //relocation asks for the same symbol
@@ -1077,12 +1077,12 @@ bool gmld_resolve_from_self(GmFile*file)
 							if(!gmld_relocate(rel, last_guess))
 							{
 								LOG_ERROR("validated relocation failed");
-								LOG_INFO("relocating \"%s\" into"
+								LOG_DEBUG("relocating \"%s\" into"
 										" \"%s\" from \"%s\"",
 										last_guess->name,
 										rel->target->sname,
 										last_guess->target->sname);
-								LOG_INFO("some relocations have been done");
+								LOG_WARNING("some relocations have been done");
 								return false;
 							}
 							if(!last_guess->ssem) //just relocated a function
@@ -1092,16 +1092,17 @@ bool gmld_resolve_from_self(GmFile*file)
 								if(!gmld_mark_relocation(resolved_notes, rel->target, &tmp))
 								{
 									LOG_ERROR("couldn't mark resolved relocation");
-									LOG_INFO("after relocating \"%s\" into \"%s\"",
+									LOG_DEBUG("after relocating \"%s\" into \"%s\"",
 											rel->requested_symbol,
 											rel->target->sname);
-									LOG_INFO("some relocations have been done");
+									LOG_WARNING("some relocations have been done");
 									free(tmp.requested_symbol);
 									return false;
 								}
 							}
-							LOG_INFO("shortcutting \"%s\" succeeded", last_guess->name);
+							LOG_DEBUG("shortcutting \"%s\" succeeded", last_guess->name);
 							did_shortcut=true;
+							did_relocate=true;
 						}else
 							last_guess=NULL;
 					}
@@ -1111,7 +1112,7 @@ bool gmld_resolve_from_self(GmFile*file)
 							++current_symtab)
 							if(current_symtab->stype==GMLD_SYMTAB)
 							{
-								if(current_symtab->length) { LOG_INFO("skipping unparsed symtab"); continue; }
+								if(current_symtab->length) { LOG_DEBUG("skipping unparsed symtab"); continue; }
 								//found proper symtab
 								for(GmSymbol*sym=current_symtab->data.symbols; //look for a matching symbol
 									sym-current_symtab->data.symbols < current_symtab->entries_count;
@@ -1122,14 +1123,15 @@ bool gmld_resolve_from_self(GmFile*file)
 										if(!gmld_relocate(rel, sym)) 
 										{ 
 											LOG_ERROR("validated relocation failed");
-											LOG_INFO("relocating \"%s\" into"
+											LOG_DEBUG("relocating \"%s\" into"
 												" \"%s\" from \"%s\"",
 												sym->name,
 												rel->target->sname,
 												sym->target->sname);
-											LOG_INFO("some relocations have been done");
+											LOG_WARNING("some relocations have been done");
 											return false;
 										}
+										did_relocate=true;
 										if(!sym->ssem) //just relocated a function
 										{
 											GmRelocation tmp=*rel; //mark resolved function relocation
@@ -1137,10 +1139,10 @@ bool gmld_resolve_from_self(GmFile*file)
 											if(!gmld_mark_relocation(resolved_notes, rel->target, &tmp))
 											{
 												LOG_ERROR("couldn't mark resolved relocation");
-												LOG_INFO("after relocating \"%s\" into \"%s\"",
+												LOG_DEBUG("after relocating \"%s\" into \"%s\"",
 														rel->requested_symbol,
 														rel->target->sname);
-												LOG_INFO("some relocations have been done");
+												LOG_WARNING("some relocations have been done");
 												free(tmp.requested_symbol);
 												return false;
 											}
@@ -1150,23 +1152,29 @@ bool gmld_resolve_from_self(GmFile*file)
 										break;
 									}
 							}
-					size_t id=rel-current_reloctab->data.relocations;
-					LOG_DEBUG("done processing relocation in \"%s\" under #%zu",
-							current_reloctab->sname,
-							rel-current_reloctab->data.relocations);
-					if(!gmld_unmark_relocation(current_reloctab, id))
+					if(did_relocate)
 					{
-						LOG_ERROR("could not unmark processed relocation");
-						LOG_INFO("this is likely to be unrecoverable");
-						return false;
+						size_t id=rel-current_reloctab->data.relocations;
+						LOG_DEBUG("done processing relocation in \"%s\" under #%zu",
+								current_reloctab->sname,
+								rel-current_reloctab->data.relocations);
+						if(!gmld_unmark_relocation(current_reloctab, id))
+						{
+							LOG_ERROR("could not unmark processed relocation");
+							LOG_WARNING("this is likely to be unrecoverable");
+							return false;
+						}
+						//0 1 2 3 4 5
+						//    ^
+						//0 1 3 4 5
+						//    ^
+						rel=current_reloctab->data.relocations+id; //restore pointer
+						rel--; //because at the end of cycle it's going to jump forward automatically
+						//	    (at the end of iteration it should point to one before next)
+					}else
+					{
+						LOG_DEBUG("did not find \"%s\"", rel->requested_symbol);
 					}
-					//0 1 2 3 4 5
-					//    ^
-					//0 1 3 4 5
-					//    ^
-					rel=current_reloctab->data.relocations+id; //restore pointer
-					rel--; //because at the end of cycle it's going to jump forward automatically
-					//	    (at the end of iteration it should point to one before next)
 				} //done iterating through all relocations in current_reloctab
 			}
 	//done doing relocations
@@ -1176,6 +1184,7 @@ bool gmld_resolve_from_self(GmFile*file)
 		if(current_reloctab->stype==GMLD_RELOCTAB)
 			if((!(current_reloctab->sflags&GMLD_INTERNAL))&&(!current_reloctab->entries_count)) //empty valid reloctab
 			{
+				LOG_INFO("removing resolved (%zu relocations left) reloctab \"%s\"", current_reloctab->entries_count, current_reloctab->sname);
 				size_t id=current_reloctab->infile_index;
 				if(!gmld_strip_section(file, current_reloctab->infile_index))
 				{
