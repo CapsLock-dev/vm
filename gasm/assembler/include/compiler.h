@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "assembler.h"
 #include "label.h"
 #include "gmld_toolset.h"
 
@@ -28,7 +29,11 @@ typedef struct {
 
 typedef struct {
     const char *filename;
+    size_t      module;
+    size_t      entry;
+    ByteBuffer  text;
     LabelTable  labels;
+    const LabelTable *exports;
     size_t      text_len;
     ByteBuffer  data;
     ConstPool   consts;
@@ -39,6 +44,6 @@ typedef struct {
     GmSection* rodata;
 } Compiler;
 
-int compiler_run(const char *filename, FILE *in, FILE *out, bool object);
+int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2);
 
 #endif // COMPILER_H

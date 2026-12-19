@@ -76,6 +76,16 @@ static ParseError resolve_labels(Instr *ins, const LabelTable *labels,
     return parse_error(PARSE_OK, 1);
 }
 
+static char *symbol_name(const Compiler *c, String_View name) {
+    if (name.data[0] != '_') return strndup(name.data, name.count);
+
+    // gmld resolves addresses again after merging and reindexing sections.
+    size_t size = name.count + 32;
+    char *result = malloc(size);
+    if (result) snprintf(result, size, "%zu:%.*s", c->module, (int)name.count, name.data);
+    return result;
+}
+
 static ParseError create_relocations(Compiler *c, Instr *ins, size_t addr) {
     const char *sig = ins->info->sig;
     Opcode opcode = ins->info->op;
@@ -98,16 +108,17 @@ static ParseError create_relocations(Compiler *c, Instr *ins, size_t addr) {
             op->kind = OPERAND_INT;
         } else if (op->kind == OPERAND_LABEL) {
             Label found;
-            if (label_lookup(&c->labels, op->as.label, &found)) {
+            bool local = label_lookup(&c->labels, op->as.label, &found);
+            if (local || label_lookup(c->exports, op->as.label, &found)) {
                 if (opcode == OP_CALL && found.section != SECTION_TEXT)
                     return parse_error(PARSE_LABEL_NOT_TEXT, op->col);
-                if (opcode == OP_CALL && found.offset >= c->text_len)
+                if (opcode == OP_CALL && (local ? found.offset >= c->text_len : found.offset == SIZE_MAX))
                     return parse_error(PARSE_BAD_LABEL, op->col);
                 if (opcode == OP_LOAD_ADDR && found.section != SECTION_DATA)
                     return parse_error(PARSE_BAD_LABEL, op->col);
             }
 
-            char *name = strndup(op->as.label.data, op->as.label.count);
+            char *name = symbol_name(c, op->as.label);
             if (!name) return parse_error(PARSE_ERROR_EMIT, op->col);
             GmRelocation sym = {
                 .reqs = GMLD_FUNCTION,
@@ -230,7 +241,7 @@ static bool create_symtab(Compiler *c) {
         const Label *label = &c->labels.items[i];
         bool is_code = label->section == SECTION_TEXT;
         GmSection *target = is_code ? c->code : c->rodata;
-        char *name = strmkdyn(label->name);
+        char *name = symbol_name(c, sv_from_cstr(label->name));
         if (!name) return false;
 
         GmSymbol sym = {
@@ -250,7 +261,7 @@ static bool create_symtab(Compiler *c) {
 }
 
 static int find_entry(const Compiler *c, size_t *entry) {
-    if (c->text_len == 0) {
+    if (!c->text_len && !(c->code && c->data.count)) {
         LOG_ERROR("Program is empty");
         return 1;
     }
@@ -284,18 +295,50 @@ static int write_file_v1(const Compiler *c, const ByteBuffer *code, size_t entry
     return 0;
 }
 
-static int write_file_v2(Compiler *c, const ByteBuffer *code, size_t entry, FILE *output_file) {
-    c->code->data.raw = code->items;
-    c->code->length = code->count;
+static bool ready_to_run(const GmFile *file) {
+    bool entry = false;
+    bool resolved = true;
+    for (size_t i = 0; i < file->seccount; i++) {
+        const GmSection *section = &file->sections[i];
+        if (section->sflags & GMLD_ENTRY) entry = true;
+        if (section->stype != GMLD_RELOCTAB || (section->sflags & GMLD_INTERNAL))
+            continue;
+        for (size_t j = 0; j < section->entries_count; j++) {
+            fprintf(stderr, "Unresolved symbol: %s\n", section->data.relocations[j].requested_symbol);
+            resolved = false;
+        }
+    }
+    if (!entry) fprintf(stderr, "No entry point. Define the start label.\n");
+    return entry && resolved;
+}
+
+static bool prepare_sections(Compiler *c) {
+    c->code->data.raw = c->text.items;
+    c->code->length = c->text.count;
     c->rodata->data.raw = c->data.items;
     c->rodata->length = c->data.count;
 
-    memcpy(c->gf.header, GM_MAGIC, sizeof(GM_MAGIC));
-    gm_put_u32(c->gf.header + 4, GM_ABI_VERSION_OVERRIDE);
-    gm_put_u64(c->gf.header + 8, entry);
+    GmFile *file = &c->gf;
+    memcpy(file->header, GM_MAGIC, sizeof(GM_MAGIC));
+    gm_put_u32(file->header + 4, GM_ABI_VERSION_OVERRIDE);
+    gm_put_u64(file->header + 8, c->entry);
+
+    for (size_t i = file->seccount; i > 0; i--) {
+        const GmSection *section = &file->sections[i - 1];
+        if (!section->length && !section->entries_count &&
+            !gmld_strip_section(file, i - 1)) return false;
+    }
+    return gmld_resolve_from_self(file);
+}
+
+static int write_file_v2(GmFile *file, FILE *output_file) {
+    if (!ready_to_run(file)) return 1;
+    GmSection *records = gmld_find_section(file, GMLD_RELRECORDS_NAME);
+    if (records && !records->entries_count &&
+        !gmld_strip_section(file, records->infile_index)) return 1;
 
     size_t size = 0;
-    uint8_t *buffer = gmld_collect_file(&c->gf, &size);
+    uint8_t *buffer = gmld_collect_file(file, &size);
     if (!buffer) {
         LOG_ERROR("Couldn't serialize GM2 file");
         return 1;
@@ -314,7 +357,7 @@ static int write_file_v2(Compiler *c, const ByteBuffer *code, size_t entry, FILE
     return result;
 }
 
-static int emit_instructions(Compiler *c, FILE *input_file, ByteBuffer *out, bool object) {
+static int emit_instructions(Compiler *c, FILE *input_file, ByteBuffer *out, bool gm2) {
     int result = 0;
     char *line = NULL;
     size_t line_capacity = 0;
@@ -327,7 +370,7 @@ static int emit_instructions(Compiler *c, FILE *input_file, ByteBuffer *out, boo
         ParseError err = parse_line(line, &parsed);
 
         if (err.status == PARSE_OK && parsed.header.has_instr) {
-            if (object) {
+            if (gm2) {
                 err = create_relocations(c, &parsed.instr, out->count);
             } else {
                 err = resolve_labels(&parsed.instr, &c->labels, out->count, c->text_len);
@@ -388,43 +431,83 @@ static bool init_sections(Compiler *c) {
     return c->code && c->rodata && c->symtab && c->reloctab;
 }
 
-int compiler_run(const char *filename, FILE *in, FILE *out, bool object) {
-    assert(filename != NULL);
-    assert(in != NULL);
-    assert(out != NULL);
-
-    Compiler c = { .filename = filename };
-    ByteBuffer code = {0};
-    size_t entry = 0;
-    int result = collect_labels(&c, in);
-
-    if (result == 0 && object && (!init_sections(&c) || !create_symtab(&c))) {
-        LOG_ERROR("Couldn't initialize GM2 sections");
-        result = 1;
-    }
-    if (result == 0) result = find_entry(&c, &entry);
-
-    if (result == 0) {
-        code.capacity = c.text_len;
-        code.items = malloc(code.capacity);
-        if (!code.items) {
-            LOG_ERROR("Couldn't allocate code buffer");
-            result = 1;
+static bool collect_exports(Compiler *c, LabelTable *exports) {
+    for (size_t i = 0; i < c->labels.count; i++) {
+        Label *label = &c->labels.items[i];
+        if (label->name[0] == '_') continue;
+        size_t offset = label->offset;
+        if (label->section == SECTION_TEXT && offset >= c->text_len) offset = SIZE_MAX;
+        if (!label_define(exports, sv_from_cstr(label->name), label->section, offset)) {
+            LOG_ERROR("%s: Duplicate symbol `%s`", c->filename, label->name);
+            return false;
         }
     }
-    if (result == 0) {
-        rewind(in);
-        result = emit_instructions(&c, in, &code, object);
+    return true;
+}
+
+static int link_modules(Compiler *modules, size_t count, FILE *out) {
+    // gmld keeps the first file's header, including the entry offset.
+    size_t first = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (label_lookup(&modules[i].labels, sv_from_cstr("start"), NULL)) first = i;
     }
-    if (result == 0) {
-        result = object ? write_file_v2(&c, &code, entry, out)
-                        : write_file_v1(&c, &code, entry, out);
+    GmFile *program = &modules[first].gf;
+    for (size_t i = 0; i < count; i++) {
+        if (i == first) continue;
+        GmFile merged = {0};
+        if (!gmld_resolve_merge(program, &modules[i].gf, &merged)) {
+            LOG_ERROR("Couldn't link %s", modules[i].filename);
+            return 1;
+        }
+        gmld_dealloc_gmfile(program);
+        *program = merged;
+    }
+    return write_file_v2(program, out);
+}
+
+int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2) {
+    if (!count || (!gm2 && count != 1)) return 1;
+    Compiler *modules = calloc(count, sizeof(*modules));
+    if (!modules) return 1;
+    LabelTable exports = {0};
+    int result = 1;
+
+    for (size_t i = 0; i < count; i++) {
+        Compiler *c = &modules[i];
+        c->filename = sources[i].filename;
+        c->module = i;
+        c->exports = &exports;
+        if (collect_labels(c, sources[i].input)) goto done;
+        if (gm2 && (!collect_exports(c, &exports) || !init_sections(c) || !create_symtab(c)))
+            goto done;
+        if (find_entry(c, &c->entry)) goto done;
     }
 
-    if (object) gmld_dealloc_gmfile(&c.gf);
-    label_table_free(&c.labels);
-    free(code.items);
-    free(c.data.items);
-    free(c.consts.items);
+    for (size_t i = 0; i < count; i++) {
+        Compiler *c = &modules[i];
+        if (c->text_len) {
+            c->text.capacity = c->text_len;
+            c->text.items = malloc(c->text_len);
+            if (!c->text.items) goto done;
+        }
+        rewind(sources[i].input);
+        if (emit_instructions(c, sources[i].input, &c->text, gm2)) goto done;
+        if (gm2 && !prepare_sections(c)) goto done;
+    }
+
+    if (gm2) result = link_modules(modules, count, out);
+    else result = write_file_v1(modules, &modules->text, modules->entry, out);
+
+done:
+    for (size_t i = 0; i < count; i++) {
+        Compiler *c = &modules[i];
+        gmld_dealloc_gmfile(&c->gf);
+        label_table_free(&c->labels);
+        free(c->text.items);
+        free(c->data.items);
+        free(c->consts.items);
+    }
+    label_table_free(&exports);
+    free(modules);
     return result;
 }
