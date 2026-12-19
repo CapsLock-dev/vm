@@ -85,12 +85,12 @@ bool gmld_check_format(const uint8_t*file, size_t buflen)
 			LOG_ERROR("%zu (section start) < %zu (string table end)", entr->offset, sechead->strtable_offset+sechead->strtable_size);
 			return false;
 		}
-		if(entr->offset>=buflen)
+		if(entr->offset>buflen)
 		{
 			LOG_ERROR("section offset is OOB");
 			return false;
 		}
-		if((entr->offset+entr->length)>buflen)
+		if(entr->length>buflen-entr->offset)
 		{
 			LOG_ERROR("section data goes OOB");
 			return false;
@@ -516,6 +516,7 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 	}
 	for(size_t i=0; i<source->seccount; i++)
 	{
+		if(!source->sections[i].length && !source->sections[i].entries_count) continue;
 		switch(source->sections[i].stype)
 		{
 			case(GMLD_SYMTAB):
