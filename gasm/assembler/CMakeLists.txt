@@ -9,4 +9,4 @@ add_library(assembler STATIC
     src/parser.c
 )
 target_include_directories(assembler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(assembler PUBLIC common interface)
+target_link_libraries(assembler PUBLIC common logger interface)

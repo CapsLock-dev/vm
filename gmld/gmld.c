@@ -12,6 +12,15 @@
 
 int main()
 {
+	LOGGER_STATE_MODIFY(0);
+	LOGGER_STATE_MODIFY(
+					LOGGER_ENABLE_INFO|
+					LOGGER_ENABLE_WARNINGS|
+					LOGGER_ENABLE_DEBUG|
+					LOGGER_ENABLE_BUG|
+					LOGGER_ENABLE_ERRORS|
+					0
+					);
 	char filename[128];
 	fgets(filename, 128, stdin);
 	filename[strlen(filename)-1]='\0';
@@ -92,7 +101,7 @@ int main()
 		.ssem=GMLD_DATA_RELOC,
 		.stype=GMLD_GLOBAL,
 		.offset=4,
-		.size=16,
+		.size=16000,
 		.syminfo=8234857232,
 		.name=strmkdyn("some_data_symbol")
 	};
@@ -180,11 +189,12 @@ int main()
 		LOG_INFO("\n");
 	}
 
-	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+0, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+0)) return 7;
-	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+1, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+1)) return 8;
-	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+2, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+2)) return 8;
-	if(!gmld_strip_section_by_name(&deepparsed, ".reloctab_1")) return 9;
-	if(!gmld_strip_section_by_name(&deepparsed, ".symtab_1")) return 9;
+	if(!gmld_resolve_from_self(&deepparsed)) return 11;
+//	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+0, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+0)) return 7;
+//	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+1, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+1)) return 8;
+//	if(!gmld_relocate(gmld_find_section(&deepparsed, ".reloctab_1")->data.relocations+2, gmld_find_section(&deepparsed, ".symtab_1")->data.symbols+2)) return 8;
+//	if(!gmld_strip_section_by_name(&deepparsed, ".reloctab_1")) return 9;
+//	if(!gmld_strip_section_by_name(&deepparsed, ".symtab_1")) return 9;
 
 	LOG_INFO("\n---------------------------\n");
 	parsed=deepparsed.sections;
@@ -229,8 +239,9 @@ int main()
 
 	free(prog2);
 	prog2=gmld_collect_file(&deepparsed, &newlen);
-	for(size_t i=0; i<newlen; i++)
-		putc((char)prog2[i], stdout);
+	LOG_INFO("check : %s", (gmld_check_format(prog2, newlen) ? "true" : "false"));
+//	for(size_t i=0; i<newlen; i++)
+//		putc((char)prog2[i], stdout);
 	gmld_dealloc_gmfile(&deepparsed);
 	free(prog); free(prog2);
 }

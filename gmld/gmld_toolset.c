@@ -999,3 +999,192 @@ GmSection*gmld_find_section(GmFile*file, const char*name)
 			return file->sections+i;
 	return NULL;
 }
+
+///MAIN FUNCTIONS///
+
+bool gmld_resolve_from_self(GmFile*file)
+{ //O(n^2), like really shitty
+//  could be made better with a prefix tree
+	GmSection*resolved_notes, resnotes_new;
+	bool add_resnotes=false;
+	if(!(resolved_notes=gmld_find_section(file, GMLD_RELRECORDS_NAME)))
+	{
+		resnotes_new=(GmSection)
+		{
+			.stype=GMLD_RELOCTAB,
+			.sflags=GMLD_INTERNAL,
+			.length=0,
+			.entries_count=0,
+			.data.relocations=NULL,
+			.sname=strmkdyn(GMLD_RELRECORDS_NAME)
+		};
+		resolved_notes=&resnotes_new;
+		add_resnotes=true;
+	}
+	if(add_resnotes) //empty so far
+	{
+		if(!gmld_add_section(file, resolved_notes))
+		{
+			LOG_ERROR("could not add notes section when required");
+			LOG_INFO("all other changes to the file have been done correctly");
+			return false;
+		}
+		resolved_notes=file->sections+(file->seccount-1);
+	}
+	GmSection*current_reloctab,*current_symtab,*first_symtab,*first_reloctab;
+	first_symtab=file->sections;
+	for(; first_symtab-file->sections<file->seccount; ++first_symtab)
+		if(first_symtab->stype==GMLD_SYMTAB)
+			break;
+	if(first_symtab-file->sections >= file->seccount)
+	{
+		LOG_INFO("no symbols in file, skipping");
+		return true;
+	}
+	first_reloctab=file->sections;
+	for(; first_reloctab-file->sections<file->seccount; ++first_reloctab)
+		if(first_reloctab->stype==GMLD_RELOCTAB)
+			if(strcmp(GMLD_RELRECORDS_NAME, first_reloctab->sname))
+				break;
+	if(first_reloctab-file->sections >= file->seccount)
+	{
+		LOG_INFO("no relocations in file, skipping");
+		return true;
+	}
+
+	for(current_reloctab=first_reloctab; //iterate over all sections after first_reloctab
+		current_reloctab-file->sections < file->seccount;
+		++current_reloctab)
+		if(current_reloctab->stype==GMLD_RELOCTAB)
+			//if(strcmp(GMLD_RELRECORDS_NAME, current_reloctab->sname)) //not the special section
+			if(!(current_reloctab->sflags&GMLD_INTERNAL)) //better way for checking
+			{
+				LOG_INFO("processing \"%s\"", current_reloctab->sname);
+				if(current_reloctab->length) { LOG_INFO("skipping unparsed reloctab"); continue;}
+				//found proper reloctab
+				GmSymbol*last_guess=NULL;
+				for(GmRelocation*rel=current_reloctab->data.relocations; //iterate over all relocations
+					rel-current_reloctab->data.relocations < current_reloctab->entries_count;
+					++rel)
+				{
+					//try shortcut first
+					LOG_INFO("looking for \"%s\"", rel->requested_symbol);
+					bool did_shortcut=false;
+					if(last_guess)
+					{
+						if((!strcmp(last_guess->name, rel->requested_symbol))&&(last_guess->ssem==rel->reqs)) //relocation asks for the same symbol
+						{
+							if(!gmld_relocate(rel, last_guess))
+							{
+								LOG_ERROR("validated relocation failed");
+								LOG_INFO("relocating \"%s\" into"
+										" \"%s\" from \"%s\"",
+										last_guess->name,
+										rel->target->sname,
+										last_guess->target->sname);
+								LOG_INFO("some relocations have been done");
+								return false;
+							}
+							if(!last_guess->ssem) //just relocated a function
+							{
+								GmRelocation tmp=*rel; //mark resolved function relocation
+								tmp.requested_symbol=strmkdyn(rel->requested_symbol);
+								if(!gmld_mark_relocation(resolved_notes, rel->target, &tmp))
+								{
+									LOG_ERROR("couldn't mark resolved relocation");
+									LOG_INFO("after relocating \"%s\" into \"%s\"",
+											rel->requested_symbol,
+											rel->target->sname);
+									LOG_INFO("some relocations have been done");
+									free(tmp.requested_symbol);
+									return false;
+								}
+							}
+							LOG_INFO("shortcutting \"%s\" succeeded", last_guess->name);
+							did_shortcut=true;
+						}else
+							last_guess=NULL;
+					}
+					if(!did_shortcut)
+						for(current_symtab=first_symtab; //iterate over all symtabs
+							current_symtab-file->sections < file->seccount;
+							++current_symtab)
+							if(current_symtab->stype==GMLD_SYMTAB)
+							{
+								if(current_symtab->length) { LOG_INFO("skipping unparsed symtab"); continue; }
+								//found proper symtab
+								for(GmSymbol*sym=current_symtab->data.symbols; //look for a matching symbol
+									sym-current_symtab->data.symbols < current_symtab->entries_count;
+									++sym)
+									if((!strcmp(sym->name, rel->requested_symbol))&&(sym->ssem==rel->reqs)&&(sym->stype))
+									{
+									//matches names, semantics and isn't undefined
+										if(!gmld_relocate(rel, sym)) 
+										{ 
+											LOG_ERROR("validated relocation failed");
+											LOG_INFO("relocating \"%s\" into"
+												" \"%s\" from \"%s\"",
+												sym->name,
+												rel->target->sname,
+												sym->target->sname);
+											LOG_INFO("some relocations have been done");
+											return false;
+										}
+										if(!sym->ssem) //just relocated a function
+										{
+											GmRelocation tmp=*rel; //mark resolved function relocation
+											tmp.requested_symbol=strmkdyn(rel->requested_symbol);
+											if(!gmld_mark_relocation(resolved_notes, rel->target, &tmp))
+											{
+												LOG_ERROR("couldn't mark resolved relocation");
+												LOG_INFO("after relocating \"%s\" into \"%s\"",
+														rel->requested_symbol,
+														rel->target->sname);
+												LOG_INFO("some relocations have been done");
+												free(tmp.requested_symbol);
+												return false;
+											}
+										}
+										last_guess=sym;
+										current_symtab=file->sections+file->seccount;
+										break;
+									}
+							}
+					size_t id=rel-current_reloctab->data.relocations;
+					LOG_DEBUG("done processing relocation in \"%s\" under #%zu",
+							current_reloctab->sname,
+							rel-current_reloctab->data.relocations);
+					if(!gmld_unmark_relocation(current_reloctab, id))
+					{
+						LOG_ERROR("could not unmark processed relocation");
+						LOG_INFO("this is likely to be unrecoverable");
+						return false;
+					}
+					//0 1 2 3 4 5
+					//    ^
+					//0 1 3 4 5
+					//    ^
+					rel=current_reloctab->data.relocations+id; //restore pointer
+					rel--; //because at the end of cycle it's going to jump forward automatically
+					//	    (at the end of iteration it should point to one before next)
+				} //done iterating through all relocations in current_reloctab
+			}
+	//done doing relocations
+	for(current_reloctab=first_reloctab; 
+		current_reloctab-file->sections < file->seccount;
+		++current_reloctab)
+		if(current_reloctab->stype==GMLD_RELOCTAB)
+			if((!(current_reloctab->sflags&GMLD_INTERNAL))&&(!current_reloctab->entries_count)) //empty valid reloctab
+			{
+				size_t id=current_reloctab->infile_index;
+				if(!gmld_strip_section(file, current_reloctab->infile_index))
+				{
+					LOG_ERROR("could not remove resolved reloctab section");
+					LOG_INFO("attempting to remove \"%s\"", current_reloctab->sname);
+					return false;
+				}
+				current_reloctab=file->sections+id; //pick up from the next section
+				current_reloctab--; //analogous to rel
+			}
+	return true;
+}
