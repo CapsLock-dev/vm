@@ -72,9 +72,9 @@ typedef enum
 {
 	GMLD_UNDEFINED=0,
 	GMLD_GLOBAL,
-	GMLD_LOCAL,
-	GMLD_UNIQUE,
-	GMLD_WEAK
+	GMLD_LOCAL //gets deleted when merging 2 files
+//	GMLD_UNIQUE,
+//	GMLD_WEAK
 } SymType;
 
 typedef struct

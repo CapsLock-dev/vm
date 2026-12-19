@@ -105,7 +105,7 @@ bool gmld_relocate(GmRelocation*target, const GmSymbol*source);
 GmSection*gmld_find_section(GmFile*file, const char*name);
 
 bool gmld_resolve_from_self(GmFile*file);
-bool gmld_resolve_from_other(GmFile*file1, GmFile*file2);
+bool gmld_resolve_merge(GmFile*file1, GmFile*file2, GmFile*result); //expect changes to both files
 
 bool gmld_dynamic_link(GmFile*target, const GmFile*library); //distant future
 
