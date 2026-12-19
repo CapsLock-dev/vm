@@ -1051,6 +1051,8 @@ bool gmld_resolve_from_self(GmFile*file)
 		LOG_DEBUG("no relocations in file, skipping");
 		return true;
 	}
+	LOG_DEBUG("first reloctab at \"%s\"", first_reloctab->sname);
+	LOG_DEBUG("first symtab at \"%s\"", first_symtab->sname);
 
 	for(current_reloctab=first_reloctab; //iterate over all sections after first_reloctab
 		current_reloctab-file->sections < file->seccount;
@@ -1107,7 +1109,8 @@ bool gmld_resolve_from_self(GmFile*file)
 							last_guess=NULL;
 					}
 					if(!did_shortcut)
-						for(current_symtab=first_symtab; //iterate over all symtabs
+						//for(current_symtab=first_symtab; //iterate over all symtabs //UB UB UB UB UB 
+						for(current_symtab=file->sections;
 							current_symtab-file->sections < file->seccount;
 							++current_symtab)
 							if(current_symtab->stype==GMLD_SYMTAB)
@@ -1184,16 +1187,278 @@ bool gmld_resolve_from_self(GmFile*file)
 		if(current_reloctab->stype==GMLD_RELOCTAB)
 			if((!(current_reloctab->sflags&GMLD_INTERNAL))&&(!current_reloctab->entries_count)) //empty valid reloctab
 			{
-				LOG_INFO("removing resolved (%zu relocations left) reloctab \"%s\"", current_reloctab->entries_count, current_reloctab->sname);
+				LOG_DEBUG("removing resolved (%zu relocations left) reloctab \"%s\"", current_reloctab->entries_count, current_reloctab->sname);
 				size_t id=current_reloctab->infile_index;
 				if(!gmld_strip_section(file, current_reloctab->infile_index))
 				{
 					LOG_ERROR("could not remove resolved reloctab section");
-					LOG_INFO("attempting to remove \"%s\"", current_reloctab->sname);
+					LOG_DEBUG("attempting to remove \"%s\"", current_reloctab->sname);
 					return false;
 				}
 				current_reloctab=file->sections+id; //pick up from the next section
 				current_reloctab--; //analogous to rel
 			}
+	LOG_DEBUG("going for a final index cleanup pass over resolved");
+	LOG_DEBUG("section indices might have changed after empty reloctab removals");
+	GmSymbol*last_guess=NULL;
+	current_reloctab=gmld_find_section(file, GMLD_RELRECORDS_NAME);
+	if(!current_reloctab)
+	{
+		LOG_ERROR("couldn't find relocation records (just added btw)");
+		return false;
+	}
+	for(GmRelocation*rel=current_reloctab->data.relocations; //iterate over all relocations
+		rel-current_reloctab->data.relocations < current_reloctab->entries_count;
+		++rel)
+	{
+		//try shortcut first
+		LOG_DEBUG("looking for \"%s\"", rel->requested_symbol);
+		bool did_shortcut=false, did_relocate=false;
+		if(last_guess)
+		{
+			if((!strcmp(last_guess->name, rel->requested_symbol))&&(last_guess->ssem==rel->reqs)) //relocation asks for the same symbol
+			{
+				if(!gmld_relocate(rel, last_guess))
+				{
+					LOG_ERROR("validated relocation failed");
+					LOG_DEBUG("relocating \"%s\" into"
+							" \"%s\" from \"%s\"",
+							last_guess->name,
+							rel->target->sname,
+							last_guess->target->sname);
+					LOG_WARNING("some relocations have been done");
+					return false;
+				}
+				LOG_DEBUG("shortcutting \"%s\" succeeded", last_guess->name);
+				did_shortcut=true;
+				did_relocate=true;
+			}else
+				last_guess=NULL;
+		}
+		if(!did_shortcut)
+		{
+			LOG_DEBUG("shortcut failed");
+			for(current_symtab=file->sections; //iterate over all symtabs
+				current_symtab-file->sections < file->seccount;
+				++current_symtab)
+				if(current_symtab->stype==GMLD_SYMTAB)
+				{
+					LOG_DEBUG("checking in \"%s\"", current_symtab->sname);
+					if(current_symtab->length) { LOG_DEBUG("skipping unparsed symtab"); continue; }
+					//found proper symtab
+					for(GmSymbol*sym=current_symtab->data.symbols; //look for a matching symbol
+						sym-current_symtab->data.symbols < current_symtab->entries_count;
+						++sym)
+						if((!strcmp(sym->name, rel->requested_symbol))&&(sym->ssem==rel->reqs)&&(sym->stype))
+						{
+						//matches names, semantics and isn't undefined
+							LOG_DEBUG("found \"%s\" in \"%s\"", sym->name, current_symtab->sname);
+							if(!gmld_relocate(rel, sym)) 
+							{ 
+								LOG_ERROR("validated relocation failed");
+								LOG_DEBUG("relocating \"%s\" into"
+									" \"%s\" from \"%s\"",
+									sym->name,
+									rel->target->sname,
+									sym->target->sname);
+								LOG_WARNING("some relocations have been done");
+								return false;
+							}
+							did_relocate=true;
+							last_guess=sym;
+							current_symtab=file->sections+file->seccount;
+							break;
+						}
+				}
+		}
+		if(did_relocate)
+			LOG_DEBUG("\"%s\" relocated successfully", rel->requested_symbol);
+		else
+			LOG_DEBUG("\"%s\" was not found (should've been given it's in relocation records)", rel->requested_symbol);
+	} //done iterating through all relocations in current_reloctab
+	return true;
+}
+
+bool gmld_resolve_merge(GmFile*file1, GmFile*file2, GmFile*result)
+{
+	GmFile ret;
+	GmSection copy;
+	memcpy(ret.header, file1->header, GM_HEADER_SIZE);
+	ret.seccount=file1->seccount;
+	ret.sections=malloc(sizeof(GmSection)*ret.seccount);
+	for(GmSection*iter=file1->sections;
+		iter-file1->sections < file1->seccount;
+		++iter)
+	{
+		copy=*iter;
+		copy.sname=strmkdyn(iter->sname);
+		switch(copy.stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				if(copy.length) break;
+				copy.data.symbols=malloc(sizeof(GmSymbol)*copy.entries_count);
+				if(!copy.data.symbols)
+				{
+					LOG_ERROR("could not allocate copy buffer");
+					LOG_DEBUG("for section \"%s\"", copy.sname);
+					LOG_WARNING("this is very likely unrecoverable");
+					return false;
+				}
+				memcpy(copy.data.symbols, iter->data.symbols, sizeof(GmSymbol)*copy.entries_count); //symbols target the array in file1
+				for(size_t i=0; i<copy.entries_count; i++)
+					copy.data.symbols[i].name=strmkdyn(copy.data.symbols[i].name);
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				if(copy.length) break;
+				copy.data.relocations=malloc(sizeof(GmRelocation)*copy.entries_count);
+				if(!copy.data.relocations)
+				{
+					LOG_ERROR("could not allocate copy buffer");
+					LOG_DEBUG("for section \"%s\"", copy.sname);
+					LOG_WARNING("this is very likely unrecoverable");
+					return false;
+				}
+				memcpy(copy.data.relocations, iter->data.relocations, sizeof(GmRelocation)*copy.entries_count);
+				for(size_t i=0; i<copy.entries_count; i++)
+					copy.data.relocations[i].requested_symbol=strmkdyn(copy.data.relocations[i].requested_symbol);
+				break;
+			}
+			default: break;
+		}
+		ret.sections[iter-file1->sections]=copy;
+	}
+	copy=(GmSection) //turn into a bogus
+	{
+		.stype=GMLD_TEXT,
+		.length=0,
+		.entries_count=0,
+		.data.raw=NULL,
+		.sname=NULL
+	};
+	if(!gmld_add_section(&ret, &copy))
+	{
+		LOG_ERROR("could not add bogus section");
+		return false;
+	}
+	if(!gmld_strip_section(&ret, ret.seccount-1))
+	{
+		LOG_ERROR("could not remove bogus section");
+		return false;
+	}//at this point ret contains a copy of file1
+	GmSection*resolved_file_2;
+	for(GmSection*iter=file2->sections;
+		iter-file2->sections < file2->seccount;
+		++iter) //pre mark empty sections
+	{
+		copy=*iter;
+		copy.sname=strmkdyn(iter->sname);
+		switch(copy.stype)
+		{
+			case(GMLD_SYMTAB):
+			case(GMLD_RELOCTAB):
+			{
+				if(copy.length) break;
+				copy.entries_count=0;
+				copy.data.raw=NULL;
+				break;
+			}
+			default: break;
+		}
+		if(!gmld_add_section(&ret, &copy))
+		{
+			LOG_ERROR("could not append empty section");
+			LOG_DEBUG("processing empty copy of \"%s\"", copy.sname);
+			LOG_WARNING("this isn't recoverable");
+			return false;
+		}
+	}
+	for(GmSection*iter=file2->sections;
+		iter-file2->sections < file2->seccount;
+		++iter) //correctly mark all symbols and relocations
+	{
+		LOG_DEBUG("attempting to fill \"%s\"", iter->sname);
+		switch(iter->stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				if(iter->length) break;
+				for(GmSymbol* siter=iter->data.symbols;
+					siter-iter->data.symbols < iter->entries_count;
+					++siter)
+				{
+					LOG_DEBUG("appending \"%s\"", siter->name);
+					GmSymbol ecopy=(*siter);
+					ecopy.name=strmkdyn(siter->name);
+					if(!gmld_mark_symbol(ret.sections+file1->seccount+iter->infile_index,
+						ret.sections+file1->seccount+siter->target->infile_index,
+						&ecopy))
+					{
+						LOG_ERROR("couldn't mark new symbol");
+						LOG_DEBUG("while processing \"%s\"", siter->name);
+						return false;
+					}
+				}
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				if(iter->length) break;
+				if(iter->sflags&GMLD_INTERNAL) //is a relocation record
+					resolved_file_2=iter;
+				for(GmRelocation* siter=iter->data.relocations;
+					siter-iter->data.relocations < iter->entries_count;
+					++siter)
+				{
+					LOG_DEBUG("appending \"%s\"", siter->requested_symbol);
+					GmRelocation ecopy=(*siter);
+					ecopy.requested_symbol=strmkdyn(siter->requested_symbol);
+					if(!gmld_mark_relocation(ret.sections+file1->seccount+iter->infile_index,
+						ret.sections+file1->seccount+siter->target->infile_index,
+						&ecopy))
+					{
+						LOG_ERROR("couldn't mark new symbol");
+						LOG_DEBUG("while processing \"%s\"", siter->requested_symbol);
+						return false;
+					}
+				}
+				break;
+			}
+			default:break;
+		}
+	}//at this point ret contanins file1+file2
+	resolved_file_2=ret.sections+file1->seccount+resolved_file_2->infile_index;
+	free(resolved_file_2->sname);
+	resolved_file_2->sname=strmkdyn(GMLD_RELRECORDS_NAME".expired");
+	resolved_file_2->sflags=resolved_file_2->sflags&(~GMLD_INTERNAL);
+	for(GmSection*iter=ret.sections;
+		iter-ret.sections < ret.seccount; //remove all local symbols
+		++iter) 
+	 	if(iter->stype==GMLD_SYMTAB)
+		{
+			if(iter->length) continue;
+			for(GmSymbol* siter=iter->data.symbols;
+				siter-iter->data.symbols < iter->entries_count;
+				++siter)
+				if(siter->stype==GMLD_LOCAL)
+				{
+					size_t id=siter-iter->data.symbols;
+					if(!gmld_unmark_symbol(iter, id))
+					{
+						LOG_ERROR("couldn't unmark local symbol");
+						LOG_DEBUG("when unmarking \"%s\" in \"%s\"", siter->name, iter->sname);
+						return false;
+					}
+					siter=iter->data.symbols+id-1;
+				}
+		}
+	if(!gmld_resolve_from_self(&ret))
+	{
+		LOG_ERROR("could not resolve concatenated file");
+		return false;
+	}
+	(*result)=ret;
 	return true;
 }
