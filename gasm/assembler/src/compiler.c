@@ -97,6 +97,16 @@ static ParseError create_relocations(Compiler *c, Instr *ins, size_t addr) {
             op->as.i = (int64_t)found.offset - (int64_t)next_addr;
             op->kind = OPERAND_INT;
         } else if (op->kind == OPERAND_LABEL) {
+            Label found;
+            if (label_lookup(&c->labels, op->as.label, &found)) {
+                if (opcode == OP_CALL && found.section != SECTION_TEXT)
+                    return parse_error(PARSE_LABEL_NOT_TEXT, op->col);
+                if (opcode == OP_CALL && found.offset >= c->text_len)
+                    return parse_error(PARSE_BAD_LABEL, op->col);
+                if (opcode == OP_LOAD_ADDR && found.section != SECTION_DATA)
+                    return parse_error(PARSE_BAD_LABEL, op->col);
+            }
+
             char *name = strndup(op->as.label.data, op->as.label.count);
             if (!name) return parse_error(PARSE_ERROR_EMIT, op->col);
             GmRelocation sym = {
@@ -224,7 +234,8 @@ static bool create_symtab(Compiler *c) {
         if (!name) return false;
 
         GmSymbol sym = {
-            .ssem = is_code ? GMLD_FUNCTION : GMLD_DATA_RELOC,
+            // GMLD_FUNCTION writes a packed address. GMLD_DATA_RELOC copies the bytes.
+            .ssem = GMLD_FUNCTION,
             .stype = GMLD_GLOBAL,
             .name = name,
             .offset = label->offset,
